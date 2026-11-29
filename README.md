@@ -8,7 +8,8 @@ Signal, CAN and UDS definitions come only from [vehicle-defs](https://github.com
 
 ```
 src/hal/         HAL-free interfaces (can_port, hal_time); host/ = host platform layer
-                 (in-process bus, SocketCAN, monotonic ms); stm32/ once the board is chosen
+                 (in-process bus, SocketCAN, monotonic ms); stm32/ not yet (the CubeMX
+                 image in cubemx/ is separate and not part of the root build)
 src/services/    timebase, can_if (CAN RX routing + D-020 vehicle guard), vehicle_signals
                  (last sample per DID), diag (DTC memory + vehicle-tester status), com
                  (cyclic send path, services/com.h); signal pool, log -- not yet
@@ -40,8 +41,9 @@ in-process platform bus; `--uds-scenario` drives a scripted diagnostic session a
 On Linux, `--vcan vcan0` puts the vehicle port on SocketCAN. ctest runs it for 2 s as
 a smoke test and once with `--uds-scenario`. The target
 presets cross-compile the pure logic for Cortex-M7 (`-mcpu=cortex-m7 -mfpu=fpv5-d16
--mfloat-abi=hard`); the CubeMX project, startup code and linker script are added once
-the board is chosen.
+-mfloat-abi=hard`). The CubeMX image for the NUCLEO-H743ZI2 (startup, linker script,
+clock and MPU init) is in `cubemx/`; it compiles standalone and is not yet wired into
+the root build (T13).
 
 ## License
 
