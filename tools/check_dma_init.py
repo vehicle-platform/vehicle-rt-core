@@ -6,8 +6,13 @@ turns a plain zeroing loop into a call of memset(), which newlib-nano implements
 stores (strb): partial-word writes to ECC RAM. The loop therefore stores through a volatile
 pointer. This gate disassembles dma_region_init() and fails unless it
   1. contains no call (bl/blx/b to a symbol) of memset / memclr / __aeabi_memset / __aeabi_memclr,
-  2. contains a 32-bit store (str / str.w, not strb/strh) and
-  3. references the region base 0x30000000 (literal pool word).
+  2. contains no byte or halfword store (strb / strh, with or without .w): the function's only
+     stores are the zeroing loop and full-word register writes (RCC, MPU), so any sub-word store
+     means partial ECC writes,
+  3. contains a 32-bit store (str / str.w) and
+  4. references the region base 0x30000000 (literal pool word).
+Checks 3 and 4 alone cannot tell a byte loop from a word loop (the RCC/MPU register writes and
+the region-1 base compare satisfy them), so check 2 is the one that proves word stores.
 """
 import argparse
 import re
@@ -33,6 +38,8 @@ def main():
         errs = []
         if re.search(r"\b(bl|blx|b|b\.w)\s+[0-9a-f]+ <(memset|memclr|__aeabi_memset\d*|__aeabi_memclr\d*)", text):
             errs.append("calls memset/memclr (byte-wise stores, ECC partial writes)")
+        if re.search(r"\tstr[bh](\.w)?\s", text):
+            errs.append("has byte/halfword stores (strb/strh: partial ECC writes)")
         if not re.search(r"\tstr(\.w)?\s", text):
             errs.append("has no 32-bit str")
         if not re.search(r"\b30000000\b", text):
@@ -42,7 +49,7 @@ def main():
         if errs:
             rc = 1
         else:
-            print(f"ok: dma_region_init in {elf} has 32-bit stores, no memset call")
+            print(f"ok: dma_region_init in {elf} has only 32-bit stores, no memset call")
     return rc
 
 
