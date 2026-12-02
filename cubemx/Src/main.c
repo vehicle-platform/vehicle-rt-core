@@ -24,6 +24,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "boot_checks.h"
+#include "dma_region.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -145,6 +146,15 @@ int main(void)
   /* A halted core stops the IWDG1 counter in debug builds, so breakpoints do not reset. */
   __HAL_DBGMCU_FREEZE_IWDG1();
 #endif
+
+  /* T13a: D2 SRAM1 clock, ECC initialisation and the read-back of MPU region 1 (the non-cacheable
+   * DMA buffer region, generated into MPU_Config from the .ioc). Before MX_DMA_Init: no DMA stream
+   * is configured or started until the region is known good. The caches are not enabled by this
+   * image; whoever enables them does it after MPU_Config(), see User/dma_region.c. */
+  if (!dma_region_init())
+  {
+    Error_Handler();
+  }
 
   /* USER CODE END SysInit */
 
@@ -974,15 +984,20 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOH_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOG_CLK_ENABLE();
   __HAL_RCC_GPIOD_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOD, CS_EGT_Pin|CS_ADXL_ARM_Pin|CS_ADXL_ENG_Pin, GPIO_PIN_SET);
 
-  /*Configure GPIO pins : PB10 PB11 PB12 PB4
-                           PB7 */
-  GPIO_InitStruct.Pin = GPIO_PIN_10|GPIO_PIN_11|GPIO_PIN_12|GPIO_PIN_4
-                          |GPIO_PIN_7;
+  /*Configure GPIO pin : EGT_DRDY_Pin */
+  GPIO_InitStruct.Pin = EGT_DRDY_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(EGT_DRDY_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : PB10 PB11 PB12 PB4 */
+  GPIO_InitStruct.Pin = GPIO_PIN_10|GPIO_PIN_11|GPIO_PIN_12|GPIO_PIN_4;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
@@ -995,7 +1010,21 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
-
+  /* T13a: EGT_DRDY (PG0, MAX31856 DRDY) is active low: the pin falls when a conversion result is
+   * ready and returns high when the result registers are read. The .ioc records
+   * GPIO_MODE_IT_FALLING with the pull-up (PG0.GPIO_Mode), but this CubeMX version (6.18.0) still
+   * generates GPIO_MODE_IT_RISING above, so the edge is set here, in a block a regeneration keeps.
+   * HAL_GPIO_Init rewrites both EXTI trigger registers, so this replaces the rising edge. The
+   * internal pull-up (about 40 kOhm) holds the line high whether DRDY is push-pull or open-drain
+   * (ASSUMPTION: the MAX31856 DRDY output type is not checked against the datasheet here;
+   * a pull-up is correct for both). The EXTI0 interrupt is deliberately NOT enabled in the NVIC:
+   * this image has no EXTI0_IRQHandler, and an enabled interrupt without a handler would trap in
+   * Default_Handler. T13 enables it together with the handler. PB7 is no longer configured
+   * (LD2, blue LED on the NUCLEO-H743ZI, SB139); it stays in its reset (analog) state. */
+  GPIO_InitStruct.Pin = EGT_DRDY_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(EGT_DRDY_GPIO_Port, &GPIO_InitStruct);
   /* USER CODE END MX_GPIO_Init_2 */
 }
 
@@ -1050,6 +1079,17 @@ void MPU_Config(void)
   MPU_InitStruct.IsShareable = MPU_ACCESS_SHAREABLE;
   MPU_InitStruct.IsCacheable = MPU_ACCESS_NOT_CACHEABLE;
   MPU_InitStruct.IsBufferable = MPU_ACCESS_NOT_BUFFERABLE;
+
+  HAL_MPU_ConfigRegion(&MPU_InitStruct);
+
+  /** Initializes and configures the Region and the memory to be protected
+  */
+  MPU_InitStruct.Number = MPU_REGION_NUMBER1;
+  MPU_InitStruct.BaseAddress = 0x30000000;
+  MPU_InitStruct.Size = MPU_REGION_SIZE_16KB;
+  MPU_InitStruct.SubRegionDisable = 0x0;
+  MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL1;
+  MPU_InitStruct.AccessPermission = MPU_REGION_FULL_ACCESS;
 
   HAL_MPU_ConfigRegion(&MPU_InitStruct);
   /* Enables the MPU */

@@ -44,6 +44,22 @@ get_target_property(RT_CORE_SOURCES ${CMAKE_PROJECT_NAME} SOURCES)
 list(FILTER RT_CORE_SOURCES EXCLUDE REGEX "Src/sysmem\\.c$")
 set_property(TARGET ${CMAKE_PROJECT_NAME} PROPERTY SOURCES ${RT_CORE_SOURCES})
 
+# T13a: FreeRTOS is fully static (invariant 5). The generated cmake/stm32cubemx/CMakeLists.txt always
+# compiles MemMang/heap_4.c into the FreeRTOS object library (CubeMX cannot turn it off with
+# CMSIS_V2) and heap_4.c is an #error without dynamic allocation; drop it here, where a
+# regeneration does not reach (same technique as sysmem.c above). No other heap_N.c is built.
+get_target_property(RT_CORE_FREERTOS_SOURCES FreeRTOS SOURCES)
+list(FILTER RT_CORE_FREERTOS_SOURCES EXCLUDE REGEX "MemMang/heap_[0-9]\\.c$")
+set_property(TARGET FreeRTOS PROPERTY SOURCES ${RT_CORE_FREERTOS_SOURCES})
+
+# T13a: the DMA buffer section (a second linker script, not generated: CubeMX rewrites the main
+# one). User/dma_buffer.ld places .dma_buffer at the start of D2 SRAM1, sized and aligned as the
+# MPU non-cacheable region configured in the .ioc (MPU_Config region 1).
+# The fragment must precede the main -T script (ld resolves INSERT only that way), so it is put at
+# the front of the linker flags that the toolchain file filled with the main script.
+set(CMAKE_EXE_LINKER_FLAGS "-T \"${CMAKE_CURRENT_SOURCE_DIR}/User/dma_buffer.ld\" ${CMAKE_EXE_LINKER_FLAGS}")
+set_property(TARGET ${CMAKE_PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/User/dma_buffer.ld)
+
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined library search paths
@@ -53,6 +69,8 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     User/boot_checks.c
+    User/dma_region.c
+    User/rtos_static.c
     User/sbrk_fail.c
 )
 
@@ -90,6 +108,16 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_image_heap.py
                 --nm ${TOOLCHAIN_PREFIX}nm $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
         DEPENDS ${CMAKE_PROJECT_NAME}
-        COMMENT "Checking the image for malloc/_sbrk"
+        COMMENT "Checking the image for malloc/_sbrk/pvPortMalloc"
+        VERBATIM)
+
+    # T13a: the .dma_buffer section, the MPU region constants and the image agree (header, linker
+    # fragment, nm/objdump of the ELF).
+    add_custom_target(check_dma_region
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_dma_region.py
+                --nm ${TOOLCHAIN_PREFIX}nm --objdump ${TOOLCHAIN_PREFIX}objdump
+                $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
+        DEPENDS ${CMAKE_PROJECT_NAME}
+        COMMENT "Checking the DMA buffer section against the MPU region"
         VERBATIM)
 endif()
