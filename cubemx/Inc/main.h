@@ -60,6 +60,8 @@ void MX_SDMMC1_SD_Init(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define EGT_DRDY_Pin GPIO_PIN_0
+#define EGT_DRDY_GPIO_Port GPIOG
 #define CS_EGT_Pin GPIO_PIN_11
 #define CS_EGT_GPIO_Port GPIOD
 #define JTMS_Pin GPIO_PIN_13

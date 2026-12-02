@@ -400,15 +400,22 @@ jobs:
           cmake --build --preset Debug
 
       # T77 / invariant 5: the linked image must contain no malloc/free/_sbrk (the generated
-      # sysmem.c is replaced by an always-failing _sbrk). The FreeRTOS heap_4 residual is
-      # reported, not failed, until T13 (cubemx/README.md, Open).
+      # sysmem.c is replaced by an always-failing _sbrk). T13a: and no FreeRTOS heap either
+      # (pvPortMalloc/vPortFree): the kernel is fully static, heap_4.c is not built.
       - name: No heap in the CubeMX image (nm, Debug and Release)
         run: |
-          # Canary: the gate must fail on an image that really uses malloc.
+          # Canaries: the gate must fail on an image that really uses malloc, and on one that
+          # defines the FreeRTOS allocator.
           printf '#include <stdlib.h>\nint main(void){void *p = malloc(8); free(p); return 0;}\n' > "$RUNNER_TEMP/canary.c"
           arm-none-eabi-gcc -mcpu=cortex-m7 --specs=nosys.specs "$RUNNER_TEMP/canary.c" -o "$RUNNER_TEMP/canary.elf" 2>/dev/null
           if python3 tools/check_image_heap.py --nm arm-none-eabi-nm "$RUNNER_TEMP/canary.elf" 2>/dev/null; then
             echo "::error::the heap gate did not fail on the malloc canary"; exit 1
+          fi
+          printf 'void *pvPortMalloc(unsigned long n){(void)n; return 0;}\nvoid vPortFree(void *p){(void)p;}\nint main(void){return pvPortMalloc(1) != 0;}\n' > "$RUNNER_TEMP/canary2.c"
+          arm-none-eabi-gcc -mcpu=cortex-m7 --specs=nosys.specs "$RUNNER_TEMP/canary2.c" -o "$RUNNER_TEMP/canary2.elf" 2>/dev/null
+          if ! python3 tools/check_image_heap.py --nm arm-none-eabi-nm "$RUNNER_TEMP/canary2.elf" 2>&1 \
+              | grep -q 'FreeRTOS heap symbol linked: pvPortMalloc'; then
+            echo "::error::the heap gate did not report the pvPortMalloc canary"; exit 1
           fi
           python3 tools/check_image_heap.py --nm arm-none-eabi-nm cubemx/build/Debug/rt-core.elf
           (cd cubemx && cmake --preset Release && cmake --build --preset Release)
@@ -420,6 +427,22 @@ jobs:
       # its placement is asserted here (NOBITS, after _ebss, before the heap/stack region).
       - name: .noinit placement (readelf)
         run: python3 tools/check_noinit_layout.py cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
+
+      # T13a: the DMA buffer section is exactly the MPU non-cacheable region (header, linker
+      # fragment, MPU_Config region 1 and the linked image agree); nothing else shares it.
+      - name: DMA buffer region matches the MPU region (nm/objdump)
+        run: python3 tools/check_dma_region.py --nm arm-none-eabi-nm --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf && python3 tools/check_dma_region.py --nm arm-none-eabi-nm --objdump arm-none-eabi-objdump cubemx/build/Release/rt-core.elf
+
+      # T13a safety review: the ECC zeroing must be 32-bit stores (no memset in Release), and the
+      # EGT_DRDY edge must be falling in the .ioc and in the generated code.
+      - name: DMA ECC init is 32-bit stores; EGT_DRDY edge is falling
+        run: |
+          python3 tools/check_dma_init.py --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
+          grep -qx 'PG0.GPIO_ModeDefaultEXTI=GPIO_MODE_IT_FALLING' cubemx/rt-core.ioc \
+            || { echo "::error::rt-core.ioc: PG0 (EGT_DRDY) is not GPIO_MODE_IT_FALLING"; exit 1; }
+          tr -d '\r' < cubemx/Src/main.c | awk '/EGT_DRDY_Pin \*\//{f=1} f&&/GPIO_InitStruct.Mode/{print; exit}' \
+            | grep -q 'GPIO_MODE_IT_FALLING' \
+            || { echo "::error::generated main.c: EGT_DRDY_Pin is not GPIO_MODE_IT_FALLING"; exit 1; }
 
       - name: Fault handlers are stack-free (objdump)
         run: python3 tools/check_fault_handlers.py --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
