@@ -10,9 +10,12 @@ reachable, so any `_sbrk` symbol in the image means something calls into the C l
 The generated `__sbrk_heap_end` (Src/sysmem.c) must be absent too: it proves the generated
 newlib heap is not linked.
 
-Residual (reported, exit 0): the FreeRTOS heap_4 allocator (`pvPortMalloc`, `vPortFree`).
-CubeMX cannot turn dynamic allocation off with CMSIS_V2 yet (cubemx/README.md, "Open"). Pass
-`--forbid-freertos-heap` once T13 drops heap_4.c.
+Also forbidden since T13a (exit 1): the FreeRTOS heap allocator (`pvPortMalloc`, `vPortFree`,
+`xPortGetFreeHeapSize`, `xPortGetMinimumEverFreeHeapSize`). The image builds with
+configSUPPORT_DYNAMIC_ALLOCATION 0 and without heap_4.c (cubemx/CMakeLists.txt,
+Inc/FreeRTOSConfig.h USER CODE Defines), so any of these symbols means a heap_N.c or a dynamic
+FreeRTOS object came back. `--allow-freertos-heap` turns that part into a note again (only for
+checking an old image).
 """
 import argparse
 import re
@@ -42,8 +45,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("elf")
     ap.add_argument("--nm", default="arm-none-eabi-nm")
-    ap.add_argument("--forbid-freertos-heap", action="store_true",
-                    help="also fail on pvPortMalloc/vPortFree (heap_4 and friends)")
+    ap.add_argument("--allow-freertos-heap", action="store_true",
+                    help="only report pvPortMalloc/vPortFree (heap_4 and friends) instead of failing")
     args = ap.parse_args()
 
     names = defined_symbols(args.nm, args.elf)
@@ -55,11 +58,11 @@ def main():
     for n in bad:
         print(f"error: heap symbol linked: {n}", file=sys.stderr)
     for n in rtos:
-        level = "error" if args.forbid_freertos_heap else "note (residual, see cubemx/README.md Open)"
+        level = "note (allowed by --allow-freertos-heap)" if args.allow_freertos_heap else "error"
         print(f"{level}: FreeRTOS heap symbol linked: {n}", file=sys.stderr)
-    if bad or (rtos and args.forbid_freertos_heap):
+    if bad or (rtos and not args.allow_freertos_heap):
         return 1
-    print(f"ok: no malloc/free/_sbrk in {args.elf} ({len(names)} symbols checked)")
+    print(f"ok: no malloc/free/_sbrk/pvPortMalloc in {args.elf} ({len(names)} symbols checked)")
     return 0
 
 

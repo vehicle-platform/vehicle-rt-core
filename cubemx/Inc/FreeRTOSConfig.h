@@ -167,6 +167,26 @@ standard names. */
 
 /* USER CODE BEGIN Defines */
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
+
+/* T13a, invariant 5 (no dynamic memory on MCUs): FreeRTOS is fully static. CubeMX cannot write
+ * configSUPPORT_DYNAMIC_ALLOCATION 0 with the CMSIS_V2 interface (the .ioc key is ignored), so the
+ * generated value above is overridden here, in a USER CODE block that survives regeneration.
+ * With 0, the kernel does not declare xTaskCreate, xQueueCreate, xTimerCreate, xSemaphoreCreate*
+ * and friends, so any dynamic call fails at compile time; every task, queue, timer and mutex uses
+ * the *Static API (CMSIS: pass cb_mem / stack_mem in the osXxxAttr_t). heap_4.c is removed from
+ * the build (cubemx/CMakeLists.txt), the idle and timer task memory is in User/rtos_static.c, and
+ * tools/check_image_heap.py fails the build if pvPortMalloc / vPortFree are linked. */
+#undef configSUPPORT_DYNAMIC_ALLOCATION
+#define configSUPPORT_DYNAMIC_ALLOCATION         0
+#undef configSUPPORT_STATIC_ALLOCATION
+#define configSUPPORT_STATIC_ALLOCATION          1
+/* osThreadEnumerate() allocates a TaskStatus_t array with pvPortMalloc. */
+#undef configUSE_OS2_THREAD_ENUMERATE
+#define configUSE_OS2_THREAD_ENUMERATE           0
+/* No heap: the heap size is meaningless and must not be mistaken for a budget. */
+#undef configTOTAL_HEAP_SIZE
+/* heap_4 is not built; the CMSIS-RTOS V2 wrapper must not assume it. */
+#undef USE_FreeRTOS_HEAP_4
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */
