@@ -433,6 +433,17 @@ jobs:
       - name: DMA buffer region matches the MPU region (nm/objdump)
         run: python3 tools/check_dma_region.py --nm arm-none-eabi-nm --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf && python3 tools/check_dma_region.py --nm arm-none-eabi-nm --objdump arm-none-eabi-objdump cubemx/build/Release/rt-core.elf
 
+      # T13a safety review: the ECC zeroing must be 32-bit stores (no memset in Release), and the
+      # EGT_DRDY edge must be falling in the .ioc and in the generated code.
+      - name: DMA ECC init is 32-bit stores; EGT_DRDY edge is falling
+        run: |
+          python3 tools/check_dma_init.py --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
+          grep -qx 'PG0.GPIO_ModeDefaultEXTI=GPIO_MODE_IT_FALLING' cubemx/rt-core.ioc \
+            || { echo "::error::rt-core.ioc: PG0 (EGT_DRDY) is not GPIO_MODE_IT_FALLING"; exit 1; }
+          tr -d '\r' < cubemx/Src/main.c | awk '/EGT_DRDY_Pin \*\//{f=1} f&&/GPIO_InitStruct.Mode/{print; exit}' \
+            | grep -q 'GPIO_MODE_IT_FALLING' \
+            || { echo "::error::generated main.c: EGT_DRDY_Pin is not GPIO_MODE_IT_FALLING"; exit 1; }
+
       - name: Fault handlers are stack-free (objdump)
         run: python3 tools/check_fault_handlers.py --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
 

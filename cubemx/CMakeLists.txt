@@ -120,4 +120,12 @@ if(Python3_Interpreter_FOUND)
         DEPENDS ${CMAKE_PROJECT_NAME}
         COMMENT "Checking the DMA buffer section against the MPU region"
         VERBATIM)
+
+    # T13a (safety review MAJOR-1): the ECC zeroing in dma_region_init() is 32-bit stores, never memset.
+    add_custom_target(check_dma_init
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_dma_init.py
+                --objdump ${TOOLCHAIN_PREFIX}objdump $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
+        DEPENDS ${CMAKE_PROJECT_NAME}
+        COMMENT "Checking dma_region_init for 32-bit ECC stores"
+        VERBATIM)
 endif()

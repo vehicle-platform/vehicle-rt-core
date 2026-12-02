@@ -213,6 +213,15 @@ int main(void)
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
+  /* T13a: the kernel is fully static, so a NULL handle means a missing cb_mem/stack_mem or a kernel
+   * error: fail closed. Every CMSIS create call added later (osThreadNew, osMessageQueueNew,
+   * osTimerNew, osMutexNew, osSemaphoreNew, osEventFlagsNew) must pass static attributes and
+   * check its result the same way. osMemoryPoolNew is unusable by design (it calls pvPortMalloc,
+   * which is not linked: a link error, fail closed). */
+  if (defaultTaskHandle == NULL)
+  {
+    Error_Handler();
+  }
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
 
@@ -992,7 +1001,7 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin : EGT_DRDY_Pin */
   GPIO_InitStruct.Pin = EGT_DRDY_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(EGT_DRDY_GPIO_Port, &GPIO_InitStruct);
 
@@ -1010,21 +1019,12 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
-  /* T13a: EGT_DRDY (PG0, MAX31856 DRDY) is active low: the pin falls when a conversion result is
-   * ready and returns high when the result registers are read. The .ioc records
-   * GPIO_MODE_IT_FALLING with the pull-up (PG0.GPIO_Mode), but this CubeMX version (6.18.0) still
-   * generates GPIO_MODE_IT_RISING above, so the edge is set here, in a block a regeneration keeps.
-   * HAL_GPIO_Init rewrites both EXTI trigger registers, so this replaces the rising edge. The
-   * internal pull-up (about 40 kOhm) holds the line high whether DRDY is push-pull or open-drain
-   * (ASSUMPTION: the MAX31856 DRDY output type is not checked against the datasheet here;
-   * a pull-up is correct for both). The EXTI0 interrupt is deliberately NOT enabled in the NVIC:
-   * this image has no EXTI0_IRQHandler, and an enabled interrupt without a handler would trap in
-   * Default_Handler. T13 enables it together with the handler. PB7 is no longer configured
-   * (LD2, blue LED on the NUCLEO-H743ZI, SB139); it stays in its reset (analog) state. */
-  GPIO_InitStruct.Pin = EGT_DRDY_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
-  HAL_GPIO_Init(EGT_DRDY_GPIO_Port, &GPIO_InitStruct);
+  /* T13a: EGT_DRDY (PG0, MAX31856 DRDY, active low) is generated above as GPIO_MODE_IT_FALLING with
+   * the internal pull-up (rt-core.ioc PG0.GPIO_ModeDefaultEXTI); tools/ci checks both. The pull-up is
+   * correct for a push-pull or an open-drain DRDY (ASSUMPTION: output type not checked against the
+   * datasheet). The EXTI0 interrupt is deliberately NOT enabled in the NVIC: this image has no
+   * EXTI0_IRQHandler and an enabled interrupt without a handler traps in Default_Handler; T13 enables
+   * both. PB7 (LD2 on the NUCLEO-H743ZI, SB139) is not configured and stays in its reset state. */
   /* USER CODE END MX_GPIO_Init_2 */
 }
 

@@ -185,6 +185,8 @@ standard names. */
 #define configUSE_OS2_THREAD_ENUMERATE           0
 /* No heap: the heap size is meaningless and must not be mistaken for a budget. */
 #undef configTOTAL_HEAP_SIZE
+/* heap_4 is not built; the CMSIS-RTOS V2 wrapper must not assume it. */
+#undef USE_FreeRTOS_HEAP_4
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

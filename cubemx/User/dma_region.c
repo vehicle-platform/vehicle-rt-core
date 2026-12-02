@@ -29,11 +29,14 @@
  */
 #include "dma_region.h"
 
+#include "hal/mpu_rasr.h"
 #include "main.h"
 
 #include <stdint.h>
 
-/* The linker fragment (User/dma_buffer.ld) defines the section start; nothing else is linked here. */
+/* The linker fragment (User/dma_buffer.ld) defines the section start; nothing else is linked here.
+ * Reserved identifier: see DEV-008. */
+/* cppcheck-suppress misra-c2012-21.2 ; DEV-008: linker-defined symbol of User/dma_buffer.ld */
 extern uint32_t __dma_buffer_start[];
 
 /* Compile-time checks of the constants (MPU rules and the D2 SRAM1 bounds, RM0433). */
@@ -46,25 +49,36 @@ _Static_assert(RTCORE_DMA_REGION_BASE >= 0x30000000UL, "the region must start in
 _Static_assert((RTCORE_DMA_REGION_BASE + RTCORE_DMA_REGION_SIZE) <= 0x30020000UL,
                "the region must lie inside D2 SRAM1 (128 KiB, clock gated by D2SRAM1EN)");
 _Static_assert((RTCORE_DMA_REGION_SIZE % RTCORE_CACHE_LINE) == 0UL, "whole cache lines");
-/* The encoded size field of the .ioc / MPU_Config value equals the header size: 2^(SIZE + 1). */
-_Static_assert((1UL << ((uint32_t)ARM_MPU_REGION_SIZE_16KB + 1UL)) == RTCORE_DMA_REGION_SIZE,
-               "MPU_REGION_SIZE_16KB in the .ioc does not match RTCORE_DMA_REGION_SIZE");
+/* The size encoding used below is the size in the header. This does not read the .ioc: the generated
+ * MPU_Config is compared with these values by the boot-time register read-back and by
+ * tools/check_dma_region.py. */
+_Static_assert((1UL << (RTCORE_DMA_MPU_SIZE_FIELD + 1UL)) == RTCORE_DMA_REGION_SIZE,
+               "RTCORE_DMA_MPU_SIZE_FIELD does not encode RTCORE_DMA_REGION_SIZE");
+/* The CMSIS macro gives the value pinned by tests/host/test_mpu_rasr.c for mpu_rasr(). */
+_Static_assert(ARM_MPU_RASR(1U, ARM_MPU_AP_FULL, 1U, 1U, 0U, 0U, 0U, ARM_MPU_REGION_SIZE_16KB) ==
+                   0x130C001BU,
+               "the CMSIS MPU RASR for the DMA region differs from the pinned encoding");
+
+/* MPU_CTRL the generated MPU_Config leaves: ENABLE + PRIVDEFENA (MPU_PRIVILEGED_DEFAULT), and
+ * HFNMIENA = 0 (the MPU is off in HardFault/NMI/FAULTMASK handlers). */
+#define MPU_CTRL_EXPECTED (MPU_CTRL_ENABLE_Msk | MPU_CTRL_PRIVDEFENA_Msk)
+
+/* Region 0, the CubeMX background region: 4 GiB at 0, no access, SRD 0x87, TEX 0, S 1, XN. */
+#define BG_REGION_RASR_SRD 0x87U
+#define BG_REGION_SIZE_FIELD 31U
 
 uint32_t dma_region_expected_rasr(void)
 {
-    /* ARM_MPU_RASR(DisableExec, AccessPermission, TypeExtField, IsShareable, IsCacheable,
-     * IsBufferable, SubRegionDisable, Size) from CMSIS mpu_armv7.h; it sets the enable bit. */
-    return ARM_MPU_RASR(1U, ARM_MPU_AP_FULL, 1U, 1U, 0U, 0U, 0U, ARM_MPU_REGION_SIZE_16KB);
+    return mpu_rasr(1U, ARM_MPU_AP_FULL, 1U, 1U, 0U, 0U, 0U, RTCORE_DMA_MPU_SIZE_FIELD);
 }
 
-static bool mpu_region_matches(void)
+static bool mpu_region_is(uint32_t region, uint32_t base, uint32_t rasr)
 {
-    MPU->RNR = RTCORE_DMA_MPU_REGION;
+    MPU->RNR = region;
     __DSB();
     const uint32_t rbar = MPU->RBAR;
-    const uint32_t rasr = MPU->RASR;
-    return ((rbar & MPU_RBAR_ADDR_Msk) == RTCORE_DMA_REGION_BASE) &&
-           (rasr == dma_region_expected_rasr());
+    const uint32_t rasr_rb = MPU->RASR;
+    return ((rbar & MPU_RBAR_ADDR_Msk) == base) && (rasr_rb == rasr);
 }
 
 bool dma_region_init(void)
@@ -73,15 +87,21 @@ bool dma_region_init(void)
     __HAL_RCC_D2SRAM1_CLK_ENABLE();
     (void)RCC->AHB2ENR;
 
-    /* The MPU must be on and region 1 must be exactly as specified before any DMA is started. */
-    if (((MPU->CTRL & MPU_CTRL_ENABLE_Msk) == 0U) || !mpu_region_matches()) {
+    /* The MPU must be exactly as MPU_Config left it before any DMA is started. */
+    if ((MPU->CTRL != MPU_CTRL_EXPECTED) ||
+        !mpu_region_is(0UL, 0UL, mpu_rasr(1U, 0U, 0U, 1U, 0U, 0U, BG_REGION_RASR_SRD, BG_REGION_SIZE_FIELD)) ||
+        !mpu_region_is(RTCORE_DMA_MPU_REGION, RTCORE_DMA_REGION_BASE, dma_region_expected_rasr())) {
         return false;
     }
 
-    /* ECC RAM: write every word once before it is read (RM0433, RAM ECC). The region is
-     * non-cacheable (checked above), so the writes reach the SRAM immediately. */
+    /* ECC RAM: write every 32-bit word once before it is read (RM0433, RAM ECC). The stores go
+     * through a volatile pointer so that no build turns the loop into memset(), which newlib-nano
+     * does byte-wise (strb): partial-word writes to ECC RAM are read-modify-write. The region is
+     * non-cacheable (checked above), so the writes reach the SRAM immediately. The objdump gate
+     * tools/check_dma_init.py checks the Debug and Release images for this. */
+    volatile uint32_t *word = __dma_buffer_start;
     for (uint32_t i = 0U; i < (RTCORE_DMA_REGION_SIZE / sizeof(uint32_t)); i++) {
-        __dma_buffer_start[i] = 0U;
+        word[i] = 0U;
     }
     __DSB();
     return true;

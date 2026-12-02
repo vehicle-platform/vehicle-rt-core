@@ -30,6 +30,8 @@ extern "C" {
 #define RTCORE_DMA_REGION_BASE 0x30000000UL
 /* ARMv7-M MPU: the size is a power of two (32 B to 4 GiB) and the base is aligned to it. */
 #define RTCORE_DMA_REGION_SIZE 0x4000UL
+/* RASR SIZE field of the region: size = 2^(field + 1) (13 -> 16 KiB, MPU_REGION_SIZE_16KB). */
+#define RTCORE_DMA_MPU_SIZE_FIELD 13UL
 /* The MPU region number in MPU_Config (Src/main.c); region 0 is the CubeMX background region. */
 #define RTCORE_DMA_MPU_REGION 1UL
 
