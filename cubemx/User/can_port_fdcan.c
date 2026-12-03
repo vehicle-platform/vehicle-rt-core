@@ -11,6 +11,7 @@
 _Static_assert(CAN_FILTER_CFG_DISABLE == FDCAN_FILTER_DISABLE, "filter disable");
 _Static_assert(CAN_FILTER_CFG_FIFO0 == FDCAN_FILTER_TO_RXFIFO0, "filter fifo0");
 _Static_assert(CAN_FILTER_CFG_FIFO1 == FDCAN_FILTER_TO_RXFIFO1, "filter fifo1");
+_Static_assert(CAN_PORT_LAYOUT_CCCR_MON == FDCAN_CCCR_MON, "CCCR.MON");
 _Static_assert(CAN_TX_POLICY_DEDICATED_MAX == CAN_PORT_MAX_TX_DEDICATED, "dedicated buffers");
 
 #if defined(RTCORE_FDCAN_LOOPBACK_TEST) && defined(RTCORE_BOOT_START_FDCAN)
@@ -131,9 +132,11 @@ bool can_port_fdcan_start(can_port_id_t port, uint32_t expected_bps)
             if (boot_fdcan_start(p->h, expected_bps) == HAL_OK) {
                 /* Invariant 1, defence in depth: the vehicle controller must really be in bus
                  * monitoring (CCCR.MON) after the start, else stop it again. */
-                if ((port == CAN_PORT_VEHICLE) &&
-                    ((p->h->Instance->CCCR & FDCAN_CCCR_MON) == 0u)) {
-                    (void)HAL_FDCAN_Stop(p->h);
+                if (!can_port_layout_mon_ok(port, p->h->Instance->CCCR)) {
+                    /* Could not be proven silent: a failed stop is not tolerated either. */
+                    if (HAL_FDCAN_Stop(p->h) != HAL_OK) {
+                        boot_safe_state();
+                    }
                 } else {
                     p->started = true;
                     ok = true;
@@ -240,7 +243,7 @@ static can_port_status_t put_frame(fdcan_port_t *p, const can_tx_decision_t *d,
     hdr.MessageMarker = 0u;
 
     if (d->action == CAN_TX_ACT_WRITE_DEDICATED) {
-        const uint32_t mask = 1u << d->buffer;
+        const uint32_t mask = can_tx_policy_buffer_mask(d->buffer);
 
         if ((HAL_FDCAN_AddMessageToTxBuffer(p->h, &hdr, frame->data, mask) != HAL_OK) ||
             (HAL_FDCAN_EnableTxBufferRequest(p->h, mask) != HAL_OK)) {
@@ -282,7 +285,7 @@ can_port_status_t can_port_write(can_port_id_t port, const can_frame_t *frame)
         }
         d = can_tx_policy_decide(&p->tx, frame->id, frame->extended, p->h->Instance->TXBRP);
         if (d.action == CAN_TX_ACT_REPLACE_CANCEL) {
-            p->h->Instance->TXBCR = 1u << d.buffer;
+            p->h->Instance->TXBCR = can_tx_policy_buffer_mask(d.buffer);
             st = CAN_PORT_TX_FULL;
         } else if (d.action == CAN_TX_ACT_REJECT_FIFO_BUSY) {
             st = CAN_PORT_TX_FULL;

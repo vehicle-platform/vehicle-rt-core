@@ -5,7 +5,7 @@
 #define FIFO_ELEMENTS_MAX (CAN_TX_POLICY_BUFFERS - CAN_TX_POLICY_DEDICATED_MAX)
 
 /* Bit mask of TX buffer n (n < 32 guaranteed by every caller); no variable shift (MISRA 12.2). */
-static uint32_t bit(uint32_t n)
+uint32_t can_tx_policy_buffer_mask(uint32_t n)
 {
     static const uint32_t k_bit[CAN_TX_POLICY_BUFFERS] = {
         0x00000001u,
@@ -70,7 +70,7 @@ bool can_tx_policy_init(can_tx_policy_t* p, uint32_t fifo_elements, uint32_t sta
     p->seen_txbto = 0u;
     p->fifo_mask = 0u;
     for (i = 0u; i < fifo_elements; i++) {
-        p->fifo_mask |= bit(CAN_TX_POLICY_DEDICATED_MAX + i);
+        p->fifo_mask |= can_tx_policy_buffer_mask(CAN_TX_POLICY_DEDICATED_MAX + i);
     }
     for (i = 0u; i < CAN_TX_POLICY_BUFFERS; i++) {
         p->queued_ms[i] = 0u;
@@ -123,7 +123,7 @@ can_tx_decision_t can_tx_policy_decide(can_tx_policy_t* p, uint32_t id, bool ext
     for (i = 0u; i < p->dedicated_count; i++) {
         if ((p->ids[i].id == id) && (p->ids[i].extended == extended)) {
             d.buffer = i;
-            if ((txbrp & bit(i)) != 0u) {
+            if ((txbrp & can_tx_policy_buffer_mask(i)) != 0u) {
                 d.action = CAN_TX_ACT_REPLACE_CANCEL;
                 p->counters.replaced++;
             } else {
@@ -145,7 +145,7 @@ void can_tx_policy_queued(can_tx_policy_t* p, uint32_t buffer, bool fifo, uint32
         return;
     }
     p->queued_ms[buffer] = now_ms;
-    p->seen_txbto &= ~bit(buffer); /* a new request clears the buffer's TXBTO bit */
+    p->seen_txbto &= ~can_tx_policy_buffer_mask(buffer); /* a new request clears the buffer's TXBTO bit */
     if (fifo) {
         p->counters.accepted_fifo++;
     } else {
@@ -164,8 +164,8 @@ uint32_t can_tx_policy_stale_mask(can_tx_policy_t* p, uint32_t txbrp, uint32_t n
     /* Dedicated buffers only: a FIFO frame is bounded by services/can_sm (N_As, D-054 item 5),
      * which also tracks the abort sequence the ISO-TP links read. */
     for (i = 0u; i < CAN_TX_POLICY_DEDICATED_MAX; i++) {
-        if (((txbrp & bit(i)) != 0u) && ((now_ms - p->queued_ms[i]) > p->stale_after_ms)) {
-            mask |= bit(i);
+        if (((txbrp & can_tx_policy_buffer_mask(i)) != 0u) && ((now_ms - p->queued_ms[i]) > p->stale_after_ms)) {
+            mask |= can_tx_policy_buffer_mask(i);
             /* Restamp so a slow cancellation is counted once, not on every sweep. */
             p->queued_ms[i] = now_ms;
         }

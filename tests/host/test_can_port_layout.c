@@ -71,6 +71,16 @@ static void test_bad_arguments(void)
     TEST_ASSERT_FALSE(can_port_layout_ok(CAN_PORT_COUNT, &p));
 }
 
+static void test_vehicle_needs_mon_set_in_cccr(void)
+{
+    TEST_ASSERT_TRUE(can_port_layout_mon_ok(CAN_PORT_VEHICLE, CAN_PORT_LAYOUT_CCCR_MON));
+    TEST_ASSERT_TRUE(can_port_layout_mon_ok(CAN_PORT_VEHICLE, 0xFFFFFFFFu));
+    TEST_ASSERT_FALSE(can_port_layout_mon_ok(CAN_PORT_VEHICLE, 0u));
+    TEST_ASSERT_FALSE(can_port_layout_mon_ok(CAN_PORT_VEHICLE, 0xFFFFFFFFu & ~CAN_PORT_LAYOUT_CCCR_MON));
+    TEST_ASSERT_TRUE(can_port_layout_mon_ok(CAN_PORT_PLATFORM, 0u));
+    TEST_ASSERT_FALSE(can_port_layout_mon_ok(CAN_PORT_COUNT, CAN_PORT_LAYOUT_CCCR_MON));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -78,5 +88,6 @@ int main(void)
     RUN_TEST(test_platform_rejections);
     RUN_TEST(test_vehicle_rejections);
     RUN_TEST(test_bad_arguments);
+    RUN_TEST(test_vehicle_needs_mon_set_in_cccr);
     return UNITY_END();
 }

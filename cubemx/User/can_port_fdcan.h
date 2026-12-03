@@ -35,7 +35,7 @@ extern "C" {
 
 /* Run-time counters of one port (read by tests and the bench procedure, never by features). */
 typedef struct {
-    uint32_t rx_lost;            /* RX FIFO lost-message events seen (IR.RF0L / RF1L) */
+    uint32_t rx_lost;            /* RX FIFO loss events seen (IR.RF0L / RF1L); each is at least one frame */
     uint32_t rx_fifo0;           /* frames read from RX FIFO0 */
     uint32_t rx_fifo1;           /* frames read from RX FIFO1 */
     uint32_t tx_full_rejected;   /* writes refused with TX_FULL (FIFO busy) */

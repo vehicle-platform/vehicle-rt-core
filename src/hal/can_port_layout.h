@@ -30,6 +30,13 @@ typedef struct {
  * buffer or FIFO element at all (receive only until the tester slice, D-021 / D-037). */
 bool can_port_layout_ok(can_port_id_t port, const can_port_layout_t* layout);
 
+/* FDCAN_CCCR bit 5, MON (bus monitoring); static-asserted against the CMSIS value in the port. */
+#define CAN_PORT_LAYOUT_CCCR_MON 0x20u
+
+/* True if the controller's CCCR value is acceptable for the port: the vehicle port needs MON set
+ * (invariant 1: it never drives the bus), the platform port has no MON requirement. */
+bool can_port_layout_mon_ok(can_port_id_t port, uint32_t cccr);
+
 #ifdef __cplusplus
 }
 #endif

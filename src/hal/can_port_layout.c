@@ -23,3 +23,17 @@ bool can_port_layout_ok(can_port_id_t port, const can_port_layout_t* layout)
     }
     return ok;
 }
+
+bool can_port_layout_mon_ok(can_port_id_t port, uint32_t cccr)
+{
+    bool ok = false;
+
+    if (port == CAN_PORT_VEHICLE) {
+        ok = ((cccr & CAN_PORT_LAYOUT_CCCR_MON) != 0u);
+    } else if (port == CAN_PORT_PLATFORM) {
+        ok = true;
+    } else {
+        ok = false;
+    }
+    return ok;
+}

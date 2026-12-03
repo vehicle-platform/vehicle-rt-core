@@ -85,6 +85,9 @@ bool can_tx_policy_init(can_tx_policy_t* p, uint32_t fifo_elements, uint32_t sta
 can_port_status_t can_tx_policy_set_dedicated(can_tx_policy_t* p, const can_port_tx_id_t* ids,
                                               uint32_t count);
 
+/* Single-bit mask of TX buffer n (0 for n >= 32); a table, so no variable shift (MISRA 12.2). */
+uint32_t can_tx_policy_buffer_mask(uint32_t n);
+
 /* Mask of the TX buffers that can_tx_policy_decide() treats as the Tx FIFO area. */
 uint32_t can_tx_policy_fifo_mask(const can_tx_policy_t* p);
 

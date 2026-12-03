@@ -53,11 +53,15 @@ Eleven words, in order: `magic`, `state`, `passed`, `tx_done`, `tx_replaced`, `t
 | `tx_full_rejected` | 1 |
 | `rx_fifo0`, `rx_fifo1` | 1 or 2 and 1 or 2 (a frame already in arbitration when it was cancelled may still arrive) |
 | `rx_lost`, `bus_off_events` | 0 |
-| `max_write_cycles` | Worst `can_port_write()` in DWT CYCCNT cycles (core at 400 MHz: 400 cycles = 1 us). Interrupts are masked for that long. Record it; review it against the interrupt latency budget (the IMU ISR sits below the FDCAN interrupts). A pass needs a value, not a bound, until T89 sets one |
+| `max_write_cycles` | Worst `can_port_write()` in DWT CYCCNT cycles (core at 400 MHz: 400 cycles = 1 us). Interrupts are masked for that long. Record it against the T89 interrupt-latency budget (the IMU ISR sits below the FDCAN interrupts). A pass needs a value, not a bound, until T89 sets one |
 
 The first zero bit of `passed` is the failed step: 0 start (bind, loopback, dedicated list, filters, `boot_fdcan_start` incl. the kernel-clock and NBTP check; a failed check ends in the safe state and a reset loop, so `magic` never appears), 1 dedicated frame sent and received through FIFO0, 2 replace-on-new, 3 Tx FIFO frame received through FIFO1, 4 FIFO busy rejection, 5 acceptance filter drop, 6 counters.
 
 Report the eleven words with the commit hash; do not edit them.
+
+## Vehicle-bus read-only check (HIL, user)
+
+Build once with FDCAN1 `Init.Mode` forced to `FDCAN_MODE_NORMAL` (temporary local edit of `MX_FDCAN1_Init`, never committed) and `-DRTCORE_BOOT_START_FDCAN=ON`. The image must end in the safe state (reset loop, `boot_fdcan_start()` refuses before `HAL_FDCAN_Start`) and PD1 must stay recessive throughout. Revert the edit afterwards.
 
 ## Not covered
 

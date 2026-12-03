@@ -125,8 +125,9 @@ uint32_t boot_fault_hfsr(void);
 bool boot_fdcan_timing_ok(const FDCAN_HandleTypeDef *hfdcan, uint32_t expected_bps);
 
 /*
- * The only way the image starts an FDCAN controller: on a failed timing check it goes to the
- * safe state (reset) and the controller is not started; otherwise it returns HAL_FDCAN_Start().
+ * The only way the image starts an FDCAN controller: on a failed timing check, or FDCAN1 (the
+ * vehicle bus) without CCCR.MON set, it goes to the safe state (reset) and the controller is not
+ * started; otherwise it returns HAL_FDCAN_Start().
  */
 HAL_StatusTypeDef boot_fdcan_start(FDCAN_HandleTypeDef *hfdcan, uint32_t expected_bps);
 
