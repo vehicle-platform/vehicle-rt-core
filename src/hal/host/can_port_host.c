@@ -274,6 +274,7 @@ can_port_status_t can_port_get_state(can_port_id_t port, can_port_state_t* state
         state->bus_off_events = 0u;
         state->tx_pending = 0u;
         state->tx_done = b->tx_done;
+        state->rx_lost = 0u;
         return CAN_PORT_OK;
 #endif
     default:

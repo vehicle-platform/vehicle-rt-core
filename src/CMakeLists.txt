@@ -10,6 +10,9 @@ add_library(vehicle_rtcore_logic STATIC
     features/safety_hb/safety_hb_core.c
     features/power/keyoff_core.c
     hal/can_frame.c
+    hal/can_filter_plan.c
+    hal/can_tx_policy.c
+    hal/can_port_layout.c
     services/can_sm_core.c
     services/com_core.c
     services/alive_core.c

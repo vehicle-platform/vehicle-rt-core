@@ -332,6 +332,16 @@ static void test_a_latched_port_aborts_frames_that_are_still_pending(void)
     TEST_ASSERT_EQUAL_UINT32(0u, vbus_frame_count(&bus_v));
 }
 
+static void test_d139_backoff_caps_differ_per_port(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(2000u, CAN_SM_PLATFORM_BACKOFF_MAX_MS);
+    TEST_ASSERT_EQUAL_UINT32(30000u, VEHICLE_CL250_BUS_OFF_BACKOFF_MAX_MS);
+    TEST_ASSERT_EQUAL_UINT32(5u, CAN_SM_VEHICLE_BUS_OFF_LATCH);
+    /* the platform port's third wait is already at its cap */
+    TEST_ASSERT_EQUAL_UINT32(2000u, expected_backoff(CAN_SM_PLATFORM_BACKOFF_INITIAL_MS,
+                                                     CAN_SM_PLATFORM_BACKOFF_MAX_MS, 2u));
+}
+
 static void test_platform_port_never_latches_and_caps_its_backoff(void)
 {
     const uint32_t cycles = 10u;
@@ -1082,6 +1092,7 @@ int main(void)
     RUN_TEST(test_vehicle_backoff_doubles_and_the_fifth_bus_off_latches);
     RUN_TEST(test_a_latched_vehicle_port_stays_off_even_when_the_bus_is_clear);
     RUN_TEST(test_a_latched_port_aborts_frames_that_are_still_pending);
+    RUN_TEST(test_d139_backoff_caps_differ_per_port);
     RUN_TEST(test_platform_port_never_latches_and_caps_its_backoff);
     RUN_TEST(test_backoff_resets_after_the_port_stayed_bus_on_for_the_max_backoff);
     RUN_TEST(test_backoff_does_not_reset_before_the_max_backoff);

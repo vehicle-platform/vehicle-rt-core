@@ -55,6 +55,7 @@ typedef struct {
     uint32_t bus_off_events;  /* bus-off entries since the port was bound (wraps) */
     uint32_t tx_pending;      /* frames accepted by can_port_write() and not sent yet */
     uint32_t tx_done;         /* frames sent with an ACK since the port was bound (wraps) */
+    uint32_t rx_lost;         /* RX loss events (full FIFO / queue) since bound, wraps; each is at least one frame */
 } can_port_state_t;
 
 /* RX FIFOs of a port. On FDCAN2 the diagnostic IDs (UDS, 0x7xx) go to FIFO1, so the

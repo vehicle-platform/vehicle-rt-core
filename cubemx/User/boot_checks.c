@@ -1,6 +1,7 @@
 /* Boot-time checks and the fault safe state, see boot_checks.h (T77). */
 #include "boot_checks.h"
 
+#include "hal/can_port_layout.h"
 #include "hal/can_timing.h"
 
 /* The pure decode (src/hal/reset_cause.h) carries its own bit positions; they must match the CMSIS ones. */
@@ -96,6 +97,12 @@ bool boot_fdcan_timing_ok(const FDCAN_HandleTypeDef *hfdcan, uint32_t expected_b
 HAL_StatusTypeDef boot_fdcan_start(FDCAN_HandleTypeDef *hfdcan, uint32_t expected_bps)
 {
     if (!boot_fdcan_timing_ok(hfdcan, expected_bps)) {
+        boot_safe_state();
+    }
+    /* Invariant 1: the vehicle controller must be in bus monitoring before it joins the bus.
+     * CCCR is readable while INIT = 1, i.e. before HAL_FDCAN_Start() clears it. */
+    if ((hfdcan->Instance == FDCAN1) &&
+        !can_port_layout_mon_ok(CAN_PORT_VEHICLE, hfdcan->Instance->CCCR)) {
         boot_safe_state();
     }
     return HAL_FDCAN_Start(hfdcan);

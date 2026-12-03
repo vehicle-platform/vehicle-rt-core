@@ -24,6 +24,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "boot_checks.h"
+#include "can_selftest.h"
 #include "dma_region.h"
 /* USER CODE END Includes */
 
@@ -173,6 +174,11 @@ int main(void)
   MX_USART3_UART_Init();
   MX_IWDG1_Init();
   /* USER CODE BEGIN 2 */
+#if defined(RTCORE_FDCAN_LOOPBACK_TEST)
+  /* T13b bring-up: FDCAN2 internal loopback through hal/can_port.h, no transceiver needed.
+   * The verdict is can_selftest_result (tests/bench/fdcan_loopback.md). Off by default. */
+  (void)can_selftest_loopback_run();
+#endif
 #if defined(RTCORE_BOOT_START_FDCAN)
   /* TODO(T13): the FDCAN port starts the controllers here. Off in this image (no frame is
    * exchanged, and Renode's M_CAN model does not store NBTP, so the read-back would fail).
@@ -498,7 +504,7 @@ static void MX_FDCAN1_Init(void)
   hfdcan1.Init.DataTimeSeg2 = 1;
   hfdcan1.Init.MessageRAMOffset = 0;
   hfdcan1.Init.StdFiltersNbr = 28;
-  hfdcan1.Init.ExtFiltersNbr = 0;
+  hfdcan1.Init.ExtFiltersNbr = 8;
   hfdcan1.Init.RxFifo0ElmtsNbr = 64;
   hfdcan1.Init.RxFifo0ElmtSize = FDCAN_DATA_BYTES_8;
   hfdcan1.Init.RxFifo1ElmtsNbr = 0;
@@ -554,12 +560,12 @@ static void MX_FDCAN2_Init(void)
   hfdcan2.Init.ExtFiltersNbr = 0;
   hfdcan2.Init.RxFifo0ElmtsNbr = 32;
   hfdcan2.Init.RxFifo0ElmtSize = FDCAN_DATA_BYTES_8;
-  hfdcan2.Init.RxFifo1ElmtsNbr = 0;
+  hfdcan2.Init.RxFifo1ElmtsNbr = 8;
   hfdcan2.Init.RxFifo1ElmtSize = FDCAN_DATA_BYTES_8;
   hfdcan2.Init.RxBuffersNbr = 0;
   hfdcan2.Init.RxBufferSize = FDCAN_DATA_BYTES_8;
   hfdcan2.Init.TxEventsNbr = 0;
-  hfdcan2.Init.TxBuffersNbr = 0;
+  hfdcan2.Init.TxBuffersNbr = 8;
   hfdcan2.Init.TxFifoQueueElmtsNbr = 16;
   hfdcan2.Init.TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION;
   hfdcan2.Init.TxElmtSize = FDCAN_DATA_BYTES_8;
