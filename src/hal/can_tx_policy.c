@@ -4,16 +4,45 @@
 
 #define FIFO_ELEMENTS_MAX (CAN_TX_POLICY_BUFFERS - CAN_TX_POLICY_DEDICATED_MAX)
 
-/* 1 << n without a variable shift count (MISRA 12.2); 0 for n >= 32. */
+/* Bit mask of TX buffer n (n < 32 guaranteed by every caller); no variable shift (MISRA 12.2). */
 static uint32_t bit(uint32_t n)
 {
-    uint32_t m = 1u;
-    uint32_t k;
+    static const uint32_t k_bit[CAN_TX_POLICY_BUFFERS] = {
+        0x00000001u,
+        0x00000002u,
+        0x00000004u,
+        0x00000008u,
+        0x00000010u,
+        0x00000020u,
+        0x00000040u,
+        0x00000080u,
+        0x00000100u,
+        0x00000200u,
+        0x00000400u,
+        0x00000800u,
+        0x00001000u,
+        0x00002000u,
+        0x00004000u,
+        0x00008000u,
+        0x00010000u,
+        0x00020000u,
+        0x00040000u,
+        0x00080000u,
+        0x00100000u,
+        0x00200000u,
+        0x00400000u,
+        0x00800000u,
+        0x01000000u,
+        0x02000000u,
+        0x04000000u,
+        0x08000000u,
+        0x10000000u,
+        0x20000000u,
+        0x40000000u,
+        0x80000000u,
+};
 
-    for (k = 0u; (k < n) && (m != 0u); k++) {
-        m <<= 1u;
-    }
-    return m;
+    return (n < CAN_TX_POLICY_BUFFERS) ? k_bit[n] : 0u;
 }
 
 static uint32_t popcount32(uint32_t v)
@@ -39,6 +68,10 @@ bool can_tx_policy_init(can_tx_policy_t* p, uint32_t fifo_elements, uint32_t sta
     p->fifo_elements = fifo_elements;
     p->stale_after_ms = stale_after_ms;
     p->seen_txbto = 0u;
+    p->fifo_mask = 0u;
+    for (i = 0u; i < fifo_elements; i++) {
+        p->fifo_mask |= bit(CAN_TX_POLICY_DEDICATED_MAX + i);
+    }
     for (i = 0u; i < CAN_TX_POLICY_BUFFERS; i++) {
         p->queued_ms[i] = 0u;
     }
@@ -78,15 +111,7 @@ can_port_status_t can_tx_policy_set_dedicated(can_tx_policy_t* p, const can_port
 
 uint32_t can_tx_policy_fifo_mask(const can_tx_policy_t* p)
 {
-    uint32_t mask = 0u;
-    uint32_t i;
-
-    if (p != NULL) {
-        for (i = 0u; i < p->fifo_elements; i++) {
-            mask |= bit(CAN_TX_POLICY_DEDICATED_MAX + i);
-        }
-    }
-    return mask;
+    return (p != NULL) ? p->fifo_mask : 0u;
 }
 
 can_tx_decision_t can_tx_policy_decide(can_tx_policy_t* p, uint32_t id, bool extended,
@@ -107,7 +132,7 @@ can_tx_decision_t can_tx_policy_decide(can_tx_policy_t* p, uint32_t id, bool ext
             return d;
         }
     }
-    if ((txbrp & can_tx_policy_fifo_mask(p)) != 0u) {
+    if ((txbrp & p->fifo_mask) != 0u) {
         d.action = CAN_TX_ACT_REJECT_FIFO_BUSY;
         p->counters.rejected_fifo_busy++;
     }
@@ -136,7 +161,9 @@ uint32_t can_tx_policy_stale_mask(can_tx_policy_t* p, uint32_t txbrp, uint32_t n
     if ((p == NULL) || (p->stale_after_ms == 0u)) {
         return 0u;
     }
-    for (i = 0u; i < CAN_TX_POLICY_BUFFERS; i++) {
+    /* Dedicated buffers only: a FIFO frame is bounded by services/can_sm (N_As, D-054 item 5),
+     * which also tracks the abort sequence the ISO-TP links read. */
+    for (i = 0u; i < CAN_TX_POLICY_DEDICATED_MAX; i++) {
         if (((txbrp & bit(i)) != 0u) && ((now_ms - p->queued_ms[i]) > p->stale_after_ms)) {
             mask |= bit(i);
             /* Restamp so a slow cancellation is counted once, not on every sweep. */

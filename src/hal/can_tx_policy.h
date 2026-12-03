@@ -19,9 +19,10 @@
  *    the frame is dropped by the caller (reject, not drop-oldest: a queued FIFO frame may be
  *    an ISO-TP consecutive frame or an E2E counter value, so it is never discarded or
  *    overtaken; the sender retries on its next pass).
- *  - Stale frames: a frame still pending after stale_after_ms is cancelled (TXBCR) by
- *    can_tx_policy_stale_mask(), so a frame older than that bound is never sent late. 0
- *    disables the rule. The sweep is cheap and runs from the comms pass.
+ *  - Stale frames: a DEDICATED-buffer frame still pending after stale_after_ms is cancelled
+ *    (TXBCR) by can_tx_policy_stale_mask(), so it is never sent late. 0 disables the rule.
+ *    Tx FIFO frames are NOT swept here: their bound is N_As in services/can_sm (D-054 item
+ *    5), which also moves the abort sequence the ISO-TP links wait on.
  *  - Counters for every outcome (accepted, rejected, replaced, stale-cancelled), and a
  *    completion counter fed from TXBTO that never counts a cancelled frame.
  *
@@ -69,6 +70,7 @@ typedef struct {
     can_port_tx_id_t ids[CAN_TX_POLICY_DEDICATED_MAX];
     uint32_t dedicated_count;
     uint32_t fifo_elements;   /* Tx FIFO elements in the message RAM (1..24) */
+    uint32_t fifo_mask;       /* TX buffers of the Tx FIFO area, computed at init */
     uint32_t stale_after_ms;  /* 0: stale rule off */
     uint32_t queued_ms[CAN_TX_POLICY_BUFFERS]; /* time each buffer was last requested */
     uint32_t seen_txbto;      /* TXBTO bits already counted as completed */
@@ -95,9 +97,9 @@ can_tx_decision_t can_tx_policy_decide(can_tx_policy_t* p, uint32_t id, bool ext
  * old completion bit and counts the acceptance. `fifo` is true for a Tx FIFO element. */
 void can_tx_policy_queued(can_tx_policy_t* p, uint32_t buffer, bool fifo, uint32_t now_ms);
 
-/* Buffers still pending after stale_after_ms (wrap-safe), to cancel. Counts them once per
- * call per buffer; a buffer whose cancellation is slow is returned again by the next sweep
- * (the cancel request is idempotent) and counted again only after it was queued anew. */
+/* Dedicated buffers still pending after stale_after_ms (wrap-safe), to cancel; never a Tx FIFO
+ * buffer. A buffer is restamped when returned, so a slow cancellation is counted once per
+ * stale period. */
 uint32_t can_tx_policy_stale_mask(can_tx_policy_t* p, uint32_t txbrp, uint32_t now_ms);
 
 /* Completion accounting from a TXBTO snapshot: returns the frames newly sent since the last

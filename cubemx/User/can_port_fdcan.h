@@ -28,9 +28,9 @@
 extern "C" {
 #endif
 
-/* Pending TX frames older than this are cancelled (stale-frame rule, can_tx_policy.h). It
- * matches the 1 s N_As bound of services/can_sm for FIFO traffic; the dedicated buffers are
- * replaced on every new write anyway. */
+/* A frame pending in a DEDICATED buffer for longer than this is cancelled (stale-frame rule,
+ * can_tx_policy.h); a dedicated frame is also replaced on every new write. Tx FIFO frames are
+ * bounded by services/can_sm (N_As, D-054 item 5) and never swept here. */
 #define CAN_PORT_FDCAN_STALE_MS 1000u
 
 /* Run-time counters of one port (read by tests and the bench procedure, never by features). */
@@ -47,14 +47,18 @@ typedef struct {
 } can_port_fdcan_stats_t;
 
 /* Binds a logical port to its generated handle (after MX_FDCANx_Init) and resets the port's
- * state. False for an unknown port, a NULL handle or the wrong controller. Nothing is
+ * state. False for an unknown port, a NULL handle, the wrong controller, a port that is already
+ * started, or a layout the policy was not written for (hal/can_port_layout.h: platform 8
+ * dedicated buffers + Tx FIFO mode + 8-byte elements; vehicle bus monitoring, no TX elements). Nothing is
  * started and no frame is sent. */
 bool can_port_fdcan_bind(can_port_id_t port, FDCAN_HandleTypeDef *hfdcan);
 
-/* Bring-up test mode (build flag RTCORE_FDCAN_LOOPBACK_TEST): switches the bound platform
+#if defined(RTCORE_FDCAN_LOOPBACK_TEST)
+/* Bring-up test mode (build flag RTCORE_FDCAN_LOOPBACK_TEST only): switches the bound platform
  * port to FDCAN internal loopback before it is started. The TX pin stays recessive, so a
  * bare Nucleo needs no transceiver (T90). Refused on the vehicle port and after the start. */
 bool can_port_fdcan_use_loopback(can_port_id_t port);
+#endif
 
 /* Enables the port's interrupts and starts the controller through boot_fdcan_start() (run-time
  * clock and NBTP check, safe state on a mismatch). Call after the filters were applied. */
@@ -63,8 +67,8 @@ bool can_port_fdcan_start(can_port_id_t port, uint32_t expected_bps);
 /* Counters of a bound port; false for an unbound port or NULL. */
 bool can_port_fdcan_stats(can_port_id_t port, can_port_fdcan_stats_t *stats);
 
-/* Cancels frames pending for longer than CAN_PORT_FDCAN_STALE_MS. Also run by every write
- * and state read, so the comms pass needs no extra call. Returns the number cancelled. */
+/* Cancels dedicated-buffer frames pending for longer than CAN_PORT_FDCAN_STALE_MS. Also run by
+ * every can_port_write() (not by a state read). Returns the number cancelled. */
 uint32_t can_port_fdcan_sweep_stale(can_port_id_t port);
 
 #ifdef __cplusplus

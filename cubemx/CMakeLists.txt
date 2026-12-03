@@ -74,6 +74,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/hal/can_frame.c
     ../src/hal/can_filter_plan.c
     ../src/hal/can_tx_policy.c
+    ../src/hal/can_port_layout.c
     User/dma_region.c
     User/rtos_static.c
     User/sbrk_fail.c
@@ -82,6 +83,13 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 # T13b: FDCAN internal-loopback bring-up test (User/can_selftest.c, main.c USER CODE 2). Off by
 # default; configure with -DRTCORE_FDCAN_LOOPBACK_TEST=ON (tests/bench/fdcan_loopback.md).
 option(RTCORE_FDCAN_LOOPBACK_TEST "Run the FDCAN2 internal-loopback self-test at boot" OFF)
+option(RTCORE_BOOT_START_FDCAN "Start the FDCAN controllers at boot (main.c USER CODE 2)" OFF)
+if(RTCORE_FDCAN_LOOPBACK_TEST AND RTCORE_BOOT_START_FDCAN)
+    message(FATAL_ERROR "RTCORE_FDCAN_LOOPBACK_TEST and RTCORE_BOOT_START_FDCAN are exclusive")
+endif()
+if(RTCORE_BOOT_START_FDCAN)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE RTCORE_BOOT_START_FDCAN)
+endif()
 if(RTCORE_FDCAN_LOOPBACK_TEST)
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE User/can_selftest.c)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE RTCORE_FDCAN_LOOPBACK_TEST)

@@ -25,6 +25,10 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
   -c "program build/Loopback/rt-core.elf verify reset exit"
 ```
 
+## Vehicle bus must stay silent (before the read back)
+
+Scope or logic-analyse FDCAN1 TX (PD1) and, if a transceiver is fitted, CANH/CANL, from power-on through the end of the self-test and for a few seconds after: the line must stay recessive the whole time (no dominant bit, no ACK). FDCAN1 is in bus monitoring and has no TX buffer; any dominant bit on it is a failure (invariant 1). Also confirm with the debugger that `FDCAN1->CCCR` reads MON set (bit 5) once started.
+
 ## Read back
 
 The test runs once in `main()` before the kernel starts (about 50 ms) and leaves a RAM struct `can_selftest_result`. Find its address and read it with a second openocd session (the image keeps running, IWDG1 is refreshed by the default task):
@@ -32,10 +36,10 @@ The test runs once in `main()` before the kernel starts (about 50 ms) and leaves
 ```sh
 ADDR=$(arm-none-eabi-nm build/Loopback/rt-core.elf | awk '/ can_selftest_result$/ {print "0x"$1}')
 openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
-  -c "init" -c "mdw $ADDR 10" -c "exit"
+  -c "init" -c "mdw $ADDR 11" -c "exit"
 ```
 
-Ten words, in order: `magic`, `state`, `passed`, `tx_done`, `tx_replaced`, `tx_full_rejected`, `rx_fifo0`, `rx_fifo1`, `rx_lost`, `bus_off_events` (`User/can_selftest.h`).
+Eleven words, in order: `magic`, `state`, `passed`, `tx_done`, `tx_replaced`, `tx_full_rejected`, `rx_fifo0`, `rx_fifo1`, `rx_lost`, `bus_off_events`, `max_write_cycles` (`User/can_selftest.h`).
 
 ## Expected result
 
@@ -49,10 +53,11 @@ Ten words, in order: `magic`, `state`, `passed`, `tx_done`, `tx_replaced`, `tx_f
 | `tx_full_rejected` | 1 |
 | `rx_fifo0`, `rx_fifo1` | 1 or 2 and 1 or 2 (a frame already in arbitration when it was cancelled may still arrive) |
 | `rx_lost`, `bus_off_events` | 0 |
+| `max_write_cycles` | Worst `can_port_write()` in DWT CYCCNT cycles (core at 400 MHz: 400 cycles = 1 us). Interrupts are masked for that long. Record it; review it against the interrupt latency budget (the IMU ISR sits below the FDCAN interrupts). A pass needs a value, not a bound, until T89 sets one |
 
 The first zero bit of `passed` is the failed step: 0 start (bind, loopback, dedicated list, filters, `boot_fdcan_start` incl. the kernel-clock and NBTP check; a failed check ends in the safe state and a reset loop, so `magic` never appears), 1 dedicated frame sent and received through FIFO0, 2 replace-on-new, 3 Tx FIFO frame received through FIFO1, 4 FIFO busy rejection, 5 acceptance filter drop, 6 counters.
 
-Report the ten words with the commit hash; do not edit them.
+Report the eleven words with the commit hash; do not edit them.
 
 ## Not covered
 

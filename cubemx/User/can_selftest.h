@@ -39,6 +39,7 @@ typedef struct {
     uint32_t rx_fifo1;
     uint32_t rx_lost;
     uint32_t bus_off_events;
+    uint32_t max_write_cycles; /* worst can_port_write() in DWT cycles (interrupts masked inside) */
 } can_selftest_result_t;
 
 extern volatile can_selftest_result_t can_selftest_result;

@@ -12,6 +12,7 @@ add_library(vehicle_rtcore_logic STATIC
     hal/can_frame.c
     hal/can_filter_plan.c
     hal/can_tx_policy.c
+    hal/can_port_layout.c
     services/can_sm_core.c
     services/com_core.c
     services/alive_core.c

@@ -86,10 +86,23 @@ static void test_stale_frames_are_cancelled_after_the_bound(void)
     can_tx_policy_queued(&pol, 8u, true, 1050u);
     TEST_ASSERT_EQUAL_HEX32(0u, can_tx_policy_stale_mask(&pol, 0x101u, 1100u)); /* age 100, 50 */
     TEST_ASSERT_EQUAL_HEX32(1u, can_tx_policy_stale_mask(&pol, 0x101u, 1101u)); /* age 101 */
-    TEST_ASSERT_EQUAL_HEX32(0x100u, can_tx_policy_stale_mask(&pol, 0x101u, 1151u));
-    TEST_ASSERT_EQUAL_UINT32(2u, pol.counters.stale_cancelled);
+    TEST_ASSERT_EQUAL_HEX32(0u, can_tx_policy_stale_mask(&pol, 0x100u, 1151u)); /* FIFO: can_sm's */
+    TEST_ASSERT_EQUAL_UINT32(1u, pol.counters.stale_cancelled);
     /* A buffer that is no longer pending is never reported. */
     TEST_ASSERT_EQUAL_HEX32(0u, can_tx_policy_stale_mask(&pol, 0u, 5000u));
+}
+
+static void test_stale_sweep_never_touches_fifo_frames(void)
+{
+    /* A FIFO frame far past the bound while a dedicated write arrives: not cancelled. */
+    can_tx_policy_queued(&pol, 8u, true, 0u);
+    TEST_ASSERT_EQUAL(CAN_TX_ACT_WRITE_DEDICATED, can_tx_policy_decide(&pol, HB_ID, false, FIFO0_BIT).action);
+    TEST_ASSERT_EQUAL_HEX32(0u, can_tx_policy_stale_mask(&pol, FIFO0_BIT, 100000u));
+    TEST_ASSERT_EQUAL_UINT32(0u, pol.counters.stale_cancelled);
+    /* ... while a stale dedicated frame next to it is. */
+    can_tx_policy_queued(&pol, 1u, false, 0u);
+    TEST_ASSERT_EQUAL_HEX32(2u, can_tx_policy_stale_mask(&pol, FIFO0_BIT | 2u, 100000u));
+    TEST_ASSERT_EQUAL_HEX32(0xF00u, can_tx_policy_fifo_mask(&pol));
 }
 
 static void test_stale_is_wrap_safe_and_restamps(void)
@@ -167,6 +180,7 @@ int main(void)
     RUN_TEST(test_extended_id_does_not_match_a_standard_slot);
     RUN_TEST(test_queued_counts_and_stamps);
     RUN_TEST(test_stale_frames_are_cancelled_after_the_bound);
+    RUN_TEST(test_stale_sweep_never_touches_fifo_frames);
     RUN_TEST(test_stale_is_wrap_safe_and_restamps);
     RUN_TEST(test_stale_rule_can_be_disabled);
     RUN_TEST(test_completion_counts_new_txbto_bits_only);

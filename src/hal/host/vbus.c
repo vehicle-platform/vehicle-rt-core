@@ -392,6 +392,7 @@ can_port_status_t vbus_state(const vbus_t* bus, uint8_t node, can_port_state_t* 
     state->bus_off_events = n->bus_off_events;
     state->tx_pending = n->tx_pending_count + dedicated_pending(n);
     state->tx_done = n->tx_done;
+    state->rx_lost = n->overruns;
     return CAN_PORT_OK;
 }
 

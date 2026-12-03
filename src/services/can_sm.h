@@ -37,10 +37,11 @@ extern "C" {
  * since boot. A local constant until it moves to uds/vehicle_cl250.yaml. */
 #define CAN_SM_VEHICLE_BUS_OFF_LATCH 5u
 
-/* D-054, provisional: the platform port uses the vehicle bus-off schedule as local
- * values until the platform bus timing exists in vehicle-defs. */
+/* D-054, provisional, D-139: the platform port backs off 1 s doubling up to a 2 s cap (the
+ * safety MCU's only view of rt-core goes silent during a platform bus-off, so the cap is short),
+ * never latches. The vehicle port keeps the gen/ schedule (up to 30 s) and its latch. */
 #define CAN_SM_PLATFORM_BACKOFF_INITIAL_MS 1000u
-#define CAN_SM_PLATFORM_BACKOFF_MAX_MS 30000u
+#define CAN_SM_PLATFORM_BACKOFF_MAX_MS 2000u
 
 /* Resets both ports to ERROR_ACTIVE with their configuration. Boot only (through
  * can_if_init()): it also clears a vehicle latch, which by D-030 / D-054 lasts until

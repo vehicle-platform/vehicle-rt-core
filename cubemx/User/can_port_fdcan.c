@@ -2,6 +2,7 @@
 #include "can_port_fdcan.h"
 
 #include "hal/can_filter_plan.h"
+#include "hal/can_port_layout.h"
 #include "hal/can_tx_policy.h"
 #include "boot_checks.h"
 
@@ -12,9 +13,19 @@ _Static_assert(CAN_FILTER_CFG_FIFO0 == FDCAN_FILTER_TO_RXFIFO0, "filter fifo0");
 _Static_assert(CAN_FILTER_CFG_FIFO1 == FDCAN_FILTER_TO_RXFIFO1, "filter fifo1");
 _Static_assert(CAN_TX_POLICY_DEDICATED_MAX == CAN_PORT_MAX_TX_DEDICATED, "dedicated buffers");
 
+#if defined(RTCORE_FDCAN_LOOPBACK_TEST) && defined(RTCORE_BOOT_START_FDCAN)
+#error "the loopback self-test and the boot start of the FDCAN controllers are exclusive"
+#endif
+
+/* Counters shared between the ISR and the tasks (bus_off_events, tx.counters.completed, tx.seen)
+ * are plain integers on purpose: the ISR is the only writer of bus_off_events, every task read
+ * and every task write of the policy sits inside irq_save()/irq_restore(), and the compiler
+ * barrier of __disable_irq() (cpsid i with a memory clobber) keeps those accesses inside it.
+ * Single core, no DMA on these words. */
 typedef struct {
     FDCAN_HandleTypeDef *h;
     bool started;
+    uint32_t next_fifo; /* RX FIFO the next read tries first, alternates (no starvation) */
     bool tx_enabled; /* platform port only in this slice */
     can_tx_policy_t tx;
     uint32_t bus_off_events;
@@ -65,7 +76,17 @@ bool can_port_fdcan_bind(can_port_id_t port, FDCAN_HandleTypeDef *hfdcan)
     if (((uint32_t)port < (uint32_t)CAN_PORT_COUNT) && (hfdcan != NULL)) {
         FDCAN_GlobalTypeDef *const expected = (port == CAN_PORT_VEHICLE) ? FDCAN1 : FDCAN2;
 
-        if (hfdcan->Instance == expected) {
+        const can_port_layout_t layout = {
+            hfdcan->Init.TxBuffersNbr,
+            hfdcan->Init.TxFifoQueueElmtsNbr,
+            hfdcan->Init.TxFifoQueueMode == FDCAN_TX_FIFO_OPERATION,
+            hfdcan->Init.TxElmtSize == FDCAN_DATA_BYTES_8,
+            hfdcan->Init.Mode == FDCAN_MODE_BUS_MONITORING,
+        };
+
+        /* Refuse a rebind of a started port and any layout the policy was not written for. */
+        if ((hfdcan->Instance == expected) && !s_port[port].started &&
+            can_port_layout_ok(port, &layout)) {
             fdcan_port_t *const p = &s_port[port];
 
             *p = (fdcan_port_t){0};
@@ -81,6 +102,7 @@ bool can_port_fdcan_bind(can_port_id_t port, FDCAN_HandleTypeDef *hfdcan)
     return ok;
 }
 
+#if defined(RTCORE_FDCAN_LOOPBACK_TEST)
 bool can_port_fdcan_use_loopback(can_port_id_t port)
 {
     fdcan_port_t *const p = port_of(port);
@@ -92,6 +114,7 @@ bool can_port_fdcan_use_loopback(can_port_id_t port)
     }
     return ok;
 }
+#endif
 
 bool can_port_fdcan_start(can_port_id_t port, uint32_t expected_bps)
 {
@@ -106,8 +129,15 @@ bool can_port_fdcan_start(can_port_id_t port, uint32_t expected_bps)
             HAL_NVIC_SetPriority(irq, 5, 0);
             HAL_NVIC_EnableIRQ(irq);
             if (boot_fdcan_start(p->h, expected_bps) == HAL_OK) {
-                p->started = true;
-                ok = true;
+                /* Invariant 1, defence in depth: the vehicle controller must really be in bus
+                 * monitoring (CCCR.MON) after the start, else stop it again. */
+                if ((port == CAN_PORT_VEHICLE) &&
+                    ((p->h->Instance->CCCR & FDCAN_CCCR_MON) == 0u)) {
+                    (void)HAL_FDCAN_Stop(p->h);
+                } else {
+                    p->started = true;
+                    ok = true;
+                }
             }
         }
     }
@@ -162,15 +192,16 @@ static void fdcan_irq(can_port_id_t port)
     if (p->h != NULL) {
         FDCAN_GlobalTypeDef *const f = p->h->Instance;
         const uint32_t ir = f->IR;
-        const uint32_t handled = ir & (FDCAN_IR_BO | FDCAN_IR_TC);
 
+        /* Acknowledge first, then read the status: an event after the read raises the flag
+         * again and the next interrupt sees it, so nothing is lost between read and clear. */
+        f->IR = ir & (FDCAN_IR_BO | FDCAN_IR_TC);
         if (((ir & FDCAN_IR_BO) != 0u) && ((f->PSR & FDCAN_PSR_BO) != 0u)) {
             p->bus_off_events++; /* IR.BO flags entry and exit; only entry counts */
         }
         if (((ir & FDCAN_IR_TC) != 0u) && p->tx_enabled) {
             (void)can_tx_policy_complete(&p->tx, f->TXBTO);
         }
-        f->IR = handled;
     }
 }
 
@@ -311,8 +342,17 @@ can_port_status_t can_port_read(can_port_id_t port, can_frame_t *frame)
     } else if (p == NULL) {
         st = CAN_PORT_ERR_CLOSED;
     } else if (p->started) {
-        if (pop_fifo(p, 0u, frame) || pop_fifo(p, 1u, frame)) {
+        /* Alternate the first FIFO tried: a busy FIFO0 cannot starve FIFO1 (UDS) and the
+         * other way round. */
+        const uint32_t first = p->next_fifo;
+
+        if (pop_fifo(p, first, frame)) {
+            p->next_fifo = first ^ 1u;
             st = CAN_PORT_OK;
+        } else if (pop_fifo(p, first ^ 1u, frame)) {
+            st = CAN_PORT_OK;
+        } else {
+            st = CAN_PORT_EMPTY;
         }
     } else {
         st = CAN_PORT_ERR_CLOSED;
@@ -340,6 +380,7 @@ can_port_status_t can_port_get_state(can_port_id_t port, can_port_state_t *state
             state->bus_off_events = p->bus_off_events;
             state->tx_pending = popcount32(p->h->Instance->TXBRP);
             state->tx_done = p->tx.counters.completed;
+            state->rx_lost = p->stats.rx_lost;
             irq_restore(pm);
             st = CAN_PORT_OK;
         }
