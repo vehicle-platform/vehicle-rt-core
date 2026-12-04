@@ -1,0 +1,21 @@
+{
+  "note": "Per-region size budgets of the CubeMX image (T13b slice 2, T89), the one place they are set. 'size' is the physical region (STM32H743ZI, RM0433 memory map); 'budget' is the most the image may use of it, in bytes. A region that grows past its budget fails tools/check_size_budget.py in CI; raising a budget is a reviewed change with its reason in the same commit. Flash is counted by load address (the .data initialisers count), RAM by run address (.bss and NOLOAD sections count).",
+  "regions": [
+    {"name": "ITCM",     "origin": "0x00000000", "size": 65536,   "budget": 49152,
+     "why": "75 %: time-critical code later; keeps 16 KiB for the vector table if it moves here"},
+    {"name": "DTCM",     "origin": "0x20000000", "size": 131072,  "budget": 98304,
+     "why": "75 %: the main stack and the kernel objects live here, 32 KiB stack growth margin"},
+    {"name": "AXI SRAM", "origin": "0x24000000", "size": 524288,  "budget": 393216,
+     "why": "75 %: logging buffers and the future ride store"},
+    {"name": "SRAM1",    "origin": "0x30000000", "size": 131072,  "budget": 65536,
+     "why": "50 %: DMA buffers (16 KiB .dma_buffer today), one MPU region"},
+    {"name": "SRAM2",    "origin": "0x30020000", "size": 131072,  "budget": 65536,
+     "why": "50 %: unused today"},
+    {"name": "SRAM3",    "origin": "0x30040000", "size": 32768,   "budget": 16384,
+     "why": "50 %: unused today"},
+    {"name": "SRAM4",    "origin": "0x38000000", "size": 65536,   "budget": 32768,
+     "why": "50 %: D3 domain, survives D1/D2 standby; unused today"},
+    {"name": "Flash",    "origin": "0x08000000", "size": 2097152, "budget": 1048576,
+     "why": "50 %: one 1 MiB bank of the A/B OTA layout (bootloader/ota), the other bank holds the update"}
+  ]
+}

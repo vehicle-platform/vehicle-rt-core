@@ -26,6 +26,8 @@
 #include "boot_checks.h"
 #include "can_selftest.h"
 #include "dma_region.h"
+#include "rt_stats.h"
+#include "watchdog.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -36,6 +38,11 @@ typedef StaticTask_t osStaticThreadDef_t;
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+/* Tasks that register with the watchdog supervision (User/watchdog.h). Raise this and
+ * WATCHDOG_EXPECTED_TASKS together when T13c creates the EKF and comms tasks. */
+#define RTCORE_SUPERVISED_TASKS_CREATED 0u
+_Static_assert(WATCHDOG_EXPECTED_TASKS == RTCORE_SUPERVISED_TASKS_CREATED,
+               "WATCHDOG_EXPECTED_TASKS must equal the supervised tasks created");
 
 /* USER CODE END PD */
 
@@ -174,6 +181,11 @@ int main(void)
   MX_USART3_UART_Init();
   MX_IWDG1_Init();
   /* USER CODE BEGIN 2 */
+  /* T13b slice 2: DWT cycle counter and probes, then the watchdog supervisor table (the IWDG1 is
+   * running since MX_IWDG1_Init: its first refresh comes from the default task, well within the
+   * 0.5 s timeout). */
+  rt_stats_init();
+  watchdog_init();
 #if defined(RTCORE_FDCAN_LOOPBACK_TEST)
   /* T13b bring-up: FDCAN2 internal loopback through hal/can_port.h, no transceiver needed.
    * The verdict is can_selftest_result (tests/bench/fdcan_loopback.md). Off by default. */
@@ -229,6 +241,8 @@ int main(void)
     Error_Handler();
   }
   /* add threads, ... */
+  /* T13b slice 2: the supervised tasks have registered by now (none yet, T13c). */
+  watchdog_boot_check();
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -1056,8 +1070,10 @@ void StartDefaultTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-    /* T6b: provisional IWDG refresh; the heartbeat/watchdog module takes it over in T13. */
-    (void)HAL_IWDG_Refresh(&hiwdg1);
+    /* T13b slice 2: the IWDG1 is refreshed only here, and only when services/wdg_sup says every
+     * expected task checked in within its window (User/watchdog.c). Never from an ISR or the
+     * idle hook. */
+    (void)watchdog_service(osKernelGetTickCount()); /* kernel tick, not HAL_GetTick (TIM6) */
     osDelay(100);
   }
   /* USER CODE END 5 */
