@@ -54,6 +54,21 @@ static void test_an_out_of_range_count_restarts_at_one(void)
     TEST_ASSERT_EQUAL_UINT32(1u, wdg_reset_count_on_boot(&rec, true, true));
 }
 
+static void test_a_latched_boot_stays_latched_through_the_stable_run_clear(void)
+{
+    (void)wdg_reset_count_on_boot(&rec, true, true);
+    (void)wdg_reset_count_on_boot(&rec, true, true);
+    const uint32_t this_boot = wdg_reset_count_on_boot(&rec, true, true);
+    TEST_ASSERT_TRUE(wdg_reset_latched(this_boot));
+    wdg_reset_count_clear(&rec); /* 60 s stable run: zeroes the record only */
+    TEST_ASSERT_TRUE(wdg_reset_latched(this_boot)); /* this boot's value is fixed */
+    /* next boot after a clean power-up: not latched */
+    TEST_ASSERT_FALSE(wdg_reset_latched(wdg_reset_count_on_boot(&rec, false, false)));
+    /* next boot after another IWDG reset: the count starts again at 1 */
+    wdg_reset_count_clear(&rec);
+    TEST_ASSERT_EQUAL_UINT32(1u, wdg_reset_count_on_boot(&rec, true, true));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -62,5 +77,6 @@ int main(void)
     RUN_TEST(test_untrusted_ram_or_a_bad_check_word_restarts_at_one);
     RUN_TEST(test_a_stable_run_clears_the_record);
     RUN_TEST(test_an_out_of_range_count_restarts_at_one);
+    RUN_TEST(test_a_latched_boot_stays_latched_through_the_stable_run_clear);
     return UNITY_END();
 }

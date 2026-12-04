@@ -101,7 +101,7 @@ reset_cause_t boot_reset_cause(void);
 
 /*
  * Consecutive IWDG1 resets including this boot (0 after any other reset), kept in .noinit and
- * cleared by the watchdog glue after WDG_RESET_STABLE_MS of refreshed run time. Latched at
+ * zeroed in the .noinit record (for the next boot only, this boot's value and latch never change) by the watchdog glue after WDG_RESET_STABLE_MS of refreshed run time. Latched at
  * WDG_RESET_LATCH_COUNT (hal/wdg_reset_count.h, PROVISIONAL): a reset loop; T13c keeps the
  * vehicle-bus tester off while latched. No CAN/UDS report yet (defs follow-up, like the reset
  * cause). Valid after boot_reset_cause_capture().

@@ -127,6 +127,9 @@ bool boot_wdg_reset_latched(void)
 
 void boot_wdg_reset_count_clear(void)
 {
+    /* Only the .noinit record is zeroed (for the NEXT boot). s_wdg_resets, and so the latched
+     * state, stays fixed for the whole boot: it is written once in boot_reset_cause_capture()
+     * before the scheduler, immutable afterwards, so any task reads it without atomics. A latched
+     * boot stays latched; leaving the latch takes a non-IWDG reset or a power cycle. */
     wdg_reset_count_clear(&wdg_reset_record);
-    s_wdg_resets = 0u;
 }

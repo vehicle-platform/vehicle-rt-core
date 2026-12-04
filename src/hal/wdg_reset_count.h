@@ -9,7 +9,10 @@
  *
  * Per boot: a trusted RAM with a valid record and an IWDG reset counts one more; any other
  * reset (pin, software, fault) or an untrusted/invalid record starts again from 0 or 1.
- * After WDG_RESET_STABLE_MS of refreshed run time the glue clears the record. At
+ * After WDG_RESET_STABLE_MS of refreshed run time the glue clears the RECORD (for the next boot);
+ * the value of the current boot, and so its latched state, never changes during the boot.
+ * Only IWDG resets count: a loop that mixes HardFault/SYSRESETREQ (Error_Handler) resets with
+ * IWDG resets restarts the count (T13c follow-up: count every unplanned reset). At
  * WDG_RESET_LATCH_COUNT consecutive IWDG resets the node reads "latched": a reset loop that a
  * further reset will not cure, reported through the health path; the consumers (T13c) keep
  * the vehicle-bus tester off while latched.
