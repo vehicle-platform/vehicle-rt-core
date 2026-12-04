@@ -187,6 +187,21 @@ standard names. */
 #undef configTOTAL_HEAP_SIZE
 /* heap_4 is not built; the CMSIS-RTOS V2 wrapper must not assume it. */
 #undef USE_FreeRTOS_HEAP_4
+
+/* T13b slice 2 (T89): run-time stats on the DWT cycle counter (User/rt_stats.c, CYCCNT >> 8) and
+ * stack high-water marks (INCLUDE_uxTaskGetStackHighWaterMark, trace facility is already on).
+ * The clock functions are plain C functions, declared here only for the kernel. */
+#ifndef __ASSEMBLER__
+#include <stdint.h>
+extern void rt_stats_init(void);
+extern uint32_t rt_stats_runtime_counter(void);
+#endif
+#undef configGENERATE_RUN_TIME_STATS
+#define configGENERATE_RUN_TIME_STATS            1
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() rt_stats_init()
+#define portGET_RUN_TIME_COUNTER_VALUE()         rt_stats_runtime_counter()
+#undef INCLUDE_uxTaskGetStackHighWaterMark
+#define INCLUDE_uxTaskGetStackHighWaterMark      1
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

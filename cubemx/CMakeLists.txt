@@ -78,6 +78,14 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/dma_region.c
     User/rtos_static.c
     User/sbrk_fail.c
+    # T13b slice 2: watchdog supervision (alive counters), DWT/WCET probes, run-time stats
+    User/hal_atomic_m7.c
+    User/watchdog.c
+    User/rt_stats.c
+    ../src/services/alive.c
+    ../src/services/alive_core.c
+    ../src/services/wdg_sup.c
+    ../src/services/wcet_core.c
 )
 
 # T13b: FDCAN internal-loopback bring-up test (User/can_selftest.c, main.c USER CODE 2). Off by

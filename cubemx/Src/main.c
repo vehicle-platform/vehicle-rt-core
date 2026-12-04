@@ -26,6 +26,8 @@
 #include "boot_checks.h"
 #include "can_selftest.h"
 #include "dma_region.h"
+#include "rt_stats.h"
+#include "watchdog.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -174,6 +176,11 @@ int main(void)
   MX_USART3_UART_Init();
   MX_IWDG1_Init();
   /* USER CODE BEGIN 2 */
+  /* T13b slice 2: DWT cycle counter and probes, then the watchdog supervisor table (the IWDG1 is
+   * running since MX_IWDG1_Init: its first refresh comes from the default task, well within the
+   * 0.5 s timeout). */
+  rt_stats_init();
+  watchdog_init();
 #if defined(RTCORE_FDCAN_LOOPBACK_TEST)
   /* T13b bring-up: FDCAN2 internal loopback through hal/can_port.h, no transceiver needed.
    * The verdict is can_selftest_result (tests/bench/fdcan_loopback.md). Off by default. */
@@ -1056,8 +1063,10 @@ void StartDefaultTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-    /* T6b: provisional IWDG refresh; the heartbeat/watchdog module takes it over in T13. */
-    (void)HAL_IWDG_Refresh(&hiwdg1);
+    /* T13b slice 2: the IWDG1 is refreshed only here, and only when services/wdg_sup says every
+     * expected task checked in within its window (User/watchdog.c). Never from an ISR or the
+     * idle hook. */
+    (void)watchdog_service(HAL_GetTick());
     osDelay(100);
   }
   /* USER CODE END 5 */

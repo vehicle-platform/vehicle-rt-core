@@ -444,6 +444,28 @@ jobs:
             | grep -q 'GPIO_MODE_IT_FALLING' \
             || { echo "::error::generated main.c: EGT_DRDY_Pin is not GPIO_MODE_IT_FALLING"; exit 1; }
 
+      # T13b slice 2 / T89: per-region size budgets (tools/size_budgets.json) on the linked image.
+      # The canary shrinks the DTCM budget below the image and must fail.
+      - name: Size budgets per memory region (readelf)
+        run: |
+          sed 's/"budget": 98304/"budget": 4096/' tools/size_budgets.json > "$RUNNER_TEMP/tight.json"
+          out=$(python3 tools/check_size_budget.py --budgets "$RUNNER_TEMP/tight.json" cubemx/build/Debug/rt-core.elf 2>&1 >/dev/null || true)
+          echo "$out" | grep -q 'DTCM uses .* budget 4096 B' \
+            || { echo "::error::the size gate did not report the too-small DTCM budget"; exit 1; }
+          python3 tools/check_size_budget.py cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
+
+      # T13b slice 2 (invariant 8): the IWDG1 is refreshed in one place, the supervisor glue
+      # (User/watchdog.c), which gates it on services/wdg_sup. An ISR, the idle hook or any other
+      # call site would feed the watchdog without the supervision.
+      - name: IWDG1 refresh has one call site (watchdog supervision)
+        run: |
+          if grep -rnE 'HAL_IWDG_Refresh|IWDG1->KR|IWDG->KR' cubemx/Src cubemx/User src \
+              | grep -vE '^cubemx/User/watchdog\.c:'; then
+            echo "::error::the IWDG1 may be refreshed only in cubemx/User/watchdog.c (gated by services/wdg_sup)"
+            exit 1
+          fi
+          grep -q 'HAL_IWDG_Refresh' cubemx/User/watchdog.c
+
       - name: Fault handlers are stack-free (objdump)
         run: python3 tools/check_fault_handlers.py --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf
 

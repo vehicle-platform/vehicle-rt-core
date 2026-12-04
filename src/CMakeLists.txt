@@ -16,6 +16,7 @@ add_library(vehicle_rtcore_logic STATIC
     services/can_sm_core.c
     services/com_core.c
     services/alive_core.c
+    services/wcet_core.c
     services/imu_core.c
     services/lean_health_core.c
     services/ride_records_core.c
@@ -71,6 +72,7 @@ add_library(vehicle_rtcore_fw STATIC
     services/com.c
     services/snapshot.c
     services/alive.c
+    services/wdg_sup.c
     services/imu.c
     services/lean_health.c
     services/derived_inputs.c
