@@ -100,6 +100,17 @@ uint32_t boot_reset_cause_raw(void);
 reset_cause_t boot_reset_cause(void);
 
 /*
+ * Consecutive IWDG1 resets including this boot (0 after any other reset), kept in .noinit and
+ * cleared by the watchdog glue after WDG_RESET_STABLE_MS of refreshed run time. Latched at
+ * WDG_RESET_LATCH_COUNT (hal/wdg_reset_count.h, PROVISIONAL): a reset loop; T13c keeps the
+ * vehicle-bus tester off while latched. No CAN/UDS report yet (defs follow-up, like the reset
+ * cause). Valid after boot_reset_cause_capture().
+ */
+uint32_t boot_wdg_reset_count(void);
+bool boot_wdg_reset_latched(void);
+void boot_wdg_reset_count_clear(void);
+
+/*
  * Whether the reset that led to this boot came from a fault handler (not Error_Handler, not a
  * watchdog): the kind, CFSR and HFSR saved by BOOT_FAULT_ENTRY(). Valid after
  * boot_reset_cause_capture(); RESET_FAULT_NONE after a power-on reset, whose RAM is random. The

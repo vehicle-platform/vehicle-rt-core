@@ -36,6 +36,7 @@ typedef struct {
     uint32_t core_clock_hz;
     uint32_t total_run_time;   /* same units as run_time */
     uint32_t task_count;
+    bool task_overflow;        /* more tasks than RT_STATS_MAX_TASKS: task[] is empty */
     rt_stats_task_t task[RT_STATS_MAX_TASKS];
     wcet_probe_t probe[RT_PROBE_COUNT];
 } rt_stats_snapshot_t;
@@ -47,7 +48,7 @@ void rt_stats_init(void);
 /* Free-running cycle counter (DWT CYCCNT). */
 uint32_t rt_stats_cycles(void);
 
-/* FreeRTOS run-time stats clock: the cycle counter >> RT_STATS_RUNTIME_SHIFT. */
+/* FreeRTOS run-time stats clock: the cycle counter >> RT_STATS_RUNTIME_SHIFT (wraps after about 46 min at 400 MHz). */
 #define RT_STATS_RUNTIME_SHIFT 8u
 uint32_t rt_stats_runtime_counter(void);
 
@@ -56,8 +57,8 @@ uint32_t rt_stats_runtime_counter(void);
 void rt_stats_begin(rt_probe_id_t id);
 bool rt_stats_end(rt_probe_id_t id);
 
-/* Fills the debug snapshot (task context). Static storage only; no heap. */
-void rt_stats_collect(rt_stats_snapshot_t *out);
+/* Refreshes and returns the one static debug snapshot (task context, not reentrant). No heap. */
+const rt_stats_snapshot_t *rt_stats_collect(void);
 
 #ifdef __cplusplus
 }

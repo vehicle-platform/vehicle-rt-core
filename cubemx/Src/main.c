@@ -38,6 +38,11 @@ typedef StaticTask_t osStaticThreadDef_t;
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+/* Tasks that register with the watchdog supervision (User/watchdog.h). Raise this and
+ * WATCHDOG_EXPECTED_TASKS together when T13c creates the EKF and comms tasks. */
+#define RTCORE_SUPERVISED_TASKS_CREATED 0u
+_Static_assert(WATCHDOG_EXPECTED_TASKS == RTCORE_SUPERVISED_TASKS_CREATED,
+               "WATCHDOG_EXPECTED_TASKS must equal the supervised tasks created");
 
 /* USER CODE END PD */
 
@@ -236,6 +241,8 @@ int main(void)
     Error_Handler();
   }
   /* add threads, ... */
+  /* T13b slice 2: the supervised tasks have registered by now (none yet, T13c). */
+  watchdog_boot_check();
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -1066,7 +1073,7 @@ void StartDefaultTask(void *argument)
     /* T13b slice 2: the IWDG1 is refreshed only here, and only when services/wdg_sup says every
      * expected task checked in within its window (User/watchdog.c). Never from an ISR or the
      * idle hook. */
-    (void)watchdog_service(HAL_GetTick());
+    (void)watchdog_service(osKernelGetTickCount()); /* kernel tick, not HAL_GetTick (TIM6) */
     osDelay(100);
   }
   /* USER CODE END 5 */

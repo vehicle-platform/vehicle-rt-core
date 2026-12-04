@@ -459,12 +459,21 @@ jobs:
       # call site would feed the watchdog without the supervision.
       - name: IWDG1 refresh has one call site (watchdog supervision)
         run: |
-          if grep -rnE 'HAL_IWDG_Refresh|IWDG1->KR|IWDG->KR' cubemx/Src cubemx/User src \
-              | grep -vE '^cubemx/User/watchdog\.c:'; then
+          pat='HAL_IWDG_Refresh|__HAL_IWDG_RELOAD_COUNTER|IWDG1?->KR|IWDG_KEY_RELOAD|0xAAAA'
+          if grep -rnE "$pat" cubemx/Src cubemx/User src | grep -vE '^cubemx/User/watchdog\.c:'; then
             echo "::error::the IWDG1 may be refreshed only in cubemx/User/watchdog.c (gated by services/wdg_sup)"
             exit 1
           fi
           grep -q 'HAL_IWDG_Refresh' cubemx/User/watchdog.c
+          # HAL_IWDG_Init (which also reloads the counter) only inside MX_IWDG1_Init.
+          n=$(grep -rn 'HAL_IWDG_Init' cubemx/Src cubemx/User | wc -l)
+          in=$(tr -d '\r' < cubemx/Src/main.c | awk '/^static void MX_IWDG1_Init/{f=1} /^}/{f=0} f&&/HAL_IWDG_Init/{c++} END{print c+0}')
+          test "$n" -eq 1 -a "$in" -eq 1 || { echo "::error::HAL_IWDG_Init must appear once, inside MX_IWDG1_Init"; exit 1; }
+          # The images contain exactly one call to HAL_IWDG_Refresh (bl or tail branch).
+          for e in cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf; do
+            calls=$(arm-none-eabi-objdump -d "$e" | grep -cE '\s(bl|b\.w|b)\s+[0-9a-f]+ <HAL_IWDG_Refresh>' || true)
+            test "$calls" -eq 1 || { echo "::error::$e has $calls call sites of HAL_IWDG_Refresh, expected 1"; exit 1; }
+          done
 
       - name: Fault handlers are stack-free (objdump)
         run: python3 tools/check_fault_handlers.py --objdump arm-none-eabi-objdump cubemx/build/Debug/rt-core.elf cubemx/build/Release/rt-core.elf

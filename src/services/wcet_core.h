@@ -6,7 +6,7 @@
  * running 32-bit cycle counter (the DWT CYCCNT on the H7, cubemx/User/rt_stats.c) at the
  * start and at the end of a task step and passes both readings. No HAL, RTOS or clock
  * access here. Elapsed time is an unsigned subtraction, so one counter wrap between begin
- * and end is harmless; a step longer than a full counter period (8.9 s at 480 MHz) is not
+ * and end is harmless; a step longer than a full counter period (10.7 s at the board's 400 MHz) is not
  * measurable and is far beyond every budget.
  *
  * Measured, not proven: `max` is the highest observation so far, not a static WCET bound.

@@ -3,6 +3,7 @@
 
 #include "hal/can_port_layout.h"
 #include "hal/can_timing.h"
+#include "hal/wdg_reset_count.h"
 
 /* The pure decode (src/hal/reset_cause.h) carries its own bit positions; they must match the CMSIS ones. */
 _Static_assert(RESET_CAUSE_RSR_RMVF == RCC_RSR_RMVF_Msk, "RMVF");
@@ -28,6 +29,10 @@ _Static_assert((CAN_TIMING_NBTP_NTSEG2_MASK << CAN_TIMING_NBTP_NTSEG2_POS) == FD
 /* .noinit orphan section (NOBITS): placed after .bss by the linker, outside the startup clear.
  * The trailing '@' makes the assembler read the rest of the section directive as a comment. */
 boot_fault_record_t boot_fault_record __attribute__((section(".noinit,\"aw\",%nobits @")));
+
+/* Consecutive IWDG resets (T13b slice 2): same .noinit section, outside the startup clear. */
+static wdg_reset_record_t wdg_reset_record __attribute__((section(".noinit,\"aw\",%nobits @")));
+static uint32_t s_wdg_resets;
 
 static uint32_t s_reset_rsr;
 static reset_fault_t s_fault_kind = RESET_FAULT_NONE;
@@ -55,6 +60,8 @@ void boot_reset_cause_capture(void)
         s_fault_cfsr = boot_fault_record.cfsr;
         s_fault_hfsr = boot_fault_record.hfsr;
     }
+    s_wdg_resets = wdg_reset_count_on_boot(&wdg_reset_record, reset_fault_record_trusted(s_reset_rsr),
+                                           (s_reset_rsr & RCC_RSR_IWDG1RSTF_Msk) != 0u);
     boot_fault_record.kind = 0u;
     boot_fault_record.cfsr = 0u;
     boot_fault_record.hfsr = 0u;
@@ -106,4 +113,20 @@ HAL_StatusTypeDef boot_fdcan_start(FDCAN_HandleTypeDef *hfdcan, uint32_t expecte
         boot_safe_state();
     }
     return HAL_FDCAN_Start(hfdcan);
+}
+
+uint32_t boot_wdg_reset_count(void)
+{
+    return s_wdg_resets;
+}
+
+bool boot_wdg_reset_latched(void)
+{
+    return wdg_reset_latched(s_wdg_resets);
+}
+
+void boot_wdg_reset_count_clear(void)
+{
+    wdg_reset_count_clear(&wdg_reset_record);
+    s_wdg_resets = 0u;
 }

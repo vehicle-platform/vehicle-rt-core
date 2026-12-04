@@ -139,6 +139,45 @@ static void test_a_zeroed_supervisor_never_refreshes(void)
     TEST_ASSERT_FALSE(wdg_sup_all_alive(&z, 0u));
 }
 
+static void test_expected_zero_never_refreshes_even_with_a_live_task(void)
+{
+    wdg_sup_init(&sup, 0u);
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, &a, WINDOW_A));
+    alive_bump(&a);
+    TEST_ASSERT_FALSE(wdg_sup_all_alive(&sup, 10u));
+    alive_bump(&a);
+    TEST_ASSERT_FALSE(wdg_sup_all_alive(&sup, 20u));
+}
+
+static void test_a_frozen_time_base_never_refreshes_after_the_first_pass(void)
+{
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, &a, WINDOW_A));
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, &b, WINDOW_B));
+    alive_bump(&a);
+    alive_bump(&b);
+    TEST_ASSERT_TRUE(wdg_sup_all_alive(&sup, 100u));
+    alive_bump(&a);
+    alive_bump(&b);
+    TEST_ASSERT_FALSE(wdg_sup_all_alive(&sup, 100u)); /* time did not advance */
+    TEST_ASSERT_TRUE(wdg_sup_all_alive(&sup, 101u));  /* advancing again recovers */
+    /* the very first pass at time 0 is valid */
+    wdg_sup_init(&sup, 1u);
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, &a, WINDOW_A));
+    alive_bump(&a);
+    TEST_ASSERT_TRUE(wdg_sup_all_alive(&sup, 0u));
+}
+
+static void test_close_ends_registration_and_the_count_is_readable(void)
+{
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, &a, WINDOW_A));
+    TEST_ASSERT_EQUAL_UINT32(1u, wdg_sup_registered(&sup));
+    wdg_sup_close(&sup);
+    TEST_ASSERT_FALSE(wdg_sup_register(&sup, &b, WINDOW_B));
+    TEST_ASSERT_EQUAL_UINT32(1u, wdg_sup_registered(&sup));
+    TEST_ASSERT_EQUAL_UINT32(0u, wdg_sup_registered(NULL));
+    wdg_sup_close(NULL); /* must not crash */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -153,5 +192,8 @@ int main(void)
     RUN_TEST(test_the_table_is_bounded);
     RUN_TEST(test_null_reads_as_not_alive);
     RUN_TEST(test_a_zeroed_supervisor_never_refreshes);
+    RUN_TEST(test_expected_zero_never_refreshes_even_with_a_live_task);
+    RUN_TEST(test_a_frozen_time_base_never_refreshes_after_the_first_pass);
+    RUN_TEST(test_close_ends_registration_and_the_count_is_readable);
     return UNITY_END();
 }
