@@ -9,6 +9,7 @@ add_library(vehicle_rtcore_logic STATIC
     features/heartbeat/heartbeat_core.c
     features/safety_hb/safety_hb_core.c
     features/power/keyoff_core.c
+    features/power/keyoff_glue_core.c
     hal/can_frame.c
     hal/can_filter_plan.c
     hal/can_tx_policy.c
@@ -79,12 +80,14 @@ add_library(vehicle_rtcore_fw STATIC
     services/ride_records.c
     services/tester_epoch.c
     services/tester_quality.c
+    services/power_io.c
     features/uds/isotp_link.c
     features/uds/uds_client.c
     features/uds/uds_server.c
     features/vehicle_republish/vehicle_republish.c
     features/heartbeat/heartbeat.c
     features/safety_hb/safety_hb.c
+    features/power/keyoff.c
     features/cornering/lean.c
     features/cornering/lean_tx.c
     features/derived/derived.c
@@ -103,6 +106,7 @@ if(NOT CMAKE_CROSSCOMPILING)
         hal/host/hal_time_host.c
         hal/host/hal_atomic_host.c
         hal/host/imu_host.c
+        hal/host/power_io_host.c
     )
     target_link_libraries(vehicle_rtcore_hal_host PUBLIC vehicle_rtcore_logic)
     target_compile_definitions(vehicle_rtcore_hal_host PRIVATE _POSIX_C_SOURCE=200809L)

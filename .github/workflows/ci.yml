@@ -195,8 +195,25 @@ jobs:
           # D-118: com_send() callers are the comms-task senders only (one accessing context
           # per TX buffer / E2E state); a new platform sender is added here once it runs there.
           if grep -rnE --include='*.c' --include='*.h' 'com_send[[:space:]]*\(' src \
-              | grep -vE '^src/(services/com\.(c|h)|features/(heartbeat/heartbeat|cornering/lean_tx|vehicle_republish/vehicle_republish)\.c):'; then
-            echo "::error::com_send() callers are the comms-task senders only (heartbeat, lean_tx, vehicle_republish)"
+              | grep -vE '^src/(services/com\.(c|h)|features/(heartbeat/heartbeat|cornering/lean_tx|power/keyoff|vehicle_republish/vehicle_republish)\.c):'; then
+            echo "::error::com_send() callers are the comms-task senders only (heartbeat, lean_tx, keyoff, vehicle_republish)"
+            exit 1
+          fi
+          # D-138: the power pins have one reader of the KL15 sense and one writer of HOLD (the
+          # key-off glue), reached through services/power_io; hal/power_io.h is for that service only.
+          if grep -rnE --include='*.c' --include='*.h' 'power_io_(kl15|set_hold)[[:space:]]*\(' src \
+              | grep -vE '^src/(services/power_io\.(c|h)|features/power/keyoff\.c|hal/host/power_io_host\.c):'; then
+            echo "::error::power_io_kl15()/power_io_set_hold() are used by src/features/power/keyoff.c only"
+            exit 1
+          fi
+          if grep -rnE '#include[[:space:]]+"hal/power_io\.h"' src | grep -vE '^src/(services/power_io\.(c|h)|hal/)'; then
+            echo "::error::hal/power_io.h is for services/power_io only"
+            exit 1
+          fi
+          # D-138: ShutdownRequest/Ack frames belong to features/power.
+          if grep -rnE --include='*.c' --include='*.h' 'PLATFORM_SHUTDOWN_(REQUEST|ACK)_FRAME_ID' src \
+              | grep -vE '^src/features/power/keyoff\.c:'; then
+            echo "::error::0x121/0x122 frame IDs appear in src/features/power/keyoff.c only"
             exit 1
           fi
           # D-118: the H755 mailbox and HSEM are retired; nothing may bring them back.
