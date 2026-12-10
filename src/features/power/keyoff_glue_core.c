@@ -7,6 +7,9 @@
 
 void keyoff_ack_init(keyoff_ack_t* ack)
 {
+    if (ack == NULL) {
+        return;
+    }
     (void)memset(ack, 0, sizeof *ack);
 }
 
@@ -38,6 +41,9 @@ bool keyoff_ack_fresh(const keyoff_ack_t* ack, uint32_t now_ms)
 
 void keyoff_bound_init(keyoff_bound_t* b)
 {
+    if (b == NULL) {
+        return;
+    }
     b->active = false;
     b->since_ms = 0u;
 }
@@ -74,15 +80,20 @@ static bool kl15_bound_expired(keyoff_bound_t* b, bool unreadable, uint32_t now_
 void keyoff_glue_inputs(keyoff_in_t* in, keyoff_bound_t* bound, hal_kl15_t kl15,
                         const vehicle_signal_sample_t* engine_speed,
                         const vehicle_signal_sample_t* battery, const keyoff_ack_t* ack,
-                        uint32_t now_ms)
+                        bool ecu_silent, uint32_t now_ms)
 {
+    if ((in == NULL) || (bound == NULL)) {
+        return;
+    }
     const bool speed_valid = (engine_speed != NULL) && (engine_speed->state == VEHICLE_SIGNAL_VALID);
     in->engine_running = speed_valid && (engine_speed->raw != 0u);
     in->engine_stopped = speed_valid && (engine_speed->raw == 0u);
     in->battery_mv = battery_mv(battery, &in->battery_valid);
     in->kl15_valid = (kl15 != HAL_KL15_UNKNOWN);
     in->kl15_on = (kl15 == HAL_KL15_ON);
-    if (kl15_bound_expired(bound, !in->kl15_valid && !in->engine_running, now_ms)) {
+    /* Only a silent ECU proves the key is off: any VALID engine speed (0 rpm too) means the ECU is
+     * powered, and a latched or stopped tester cannot tell silence from a broken link. */
+    if (kl15_bound_expired(bound, !in->kl15_valid && !speed_valid && ecu_silent, now_ms)) {
         in->kl15_valid = true; /* bounded HOLD: an unreadable sense counts as key off */
         in->kl15_on = false;
     }

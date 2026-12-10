@@ -21,7 +21,7 @@ typedef enum {
     HAL_KL15_ON = 2
 } hal_kl15_t;
 
-/* The debounced-by-nobody, conditioned KL15 level; UNKNOWN until the pin is usable. */
+/* The KL15 level, conditioned and debounced in hardware (the core adds a 500 ms software debounce); UNKNOWN until the pin is usable. */
 hal_kl15_t hal_power_kl15(void);
 
 /* Drives the HOLD output: true keeps the supply on. */

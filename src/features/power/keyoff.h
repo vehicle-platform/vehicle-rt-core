@@ -30,14 +30,16 @@ typedef struct {
     keyoff_out_t out;
     com_cycle_t cycle;
     com_msg_stats_t stats;
-    bool opened; /* the 0x122 receiver is registered: the only state that steps */
+    bool opened; /* the 0x122 receiver is registered */
+    bool active; /* open ran: steps even if the receiver was refused (HOLD stays bounded) */
 } keyoff_glue_t;
 
-/* Resets g, asserts HOLD and registers the 0x122 receiver on the platform port. False
- * (g stays closed, HOLD stays asserted) if can_if refused the receiver. */
+/* Resets g, asserts HOLD and registers the 0x122 receiver on the platform port. False if can_if
+ * refused the receiver: the glue still steps and the bounded timeout still releases HOLD, but
+ * no acknowledgement is ever seen (the setup code must report it). */
 bool keyoff_glue_open(keyoff_glue_t* g);
 
-/* One pass: inputs, keyoff_core, HOLD, and 0x121 when its cycle is due. Nothing unless open. */
+/* One pass: inputs, keyoff_core, HOLD, and 0x121 when its cycle is due. Nothing before open. */
 void keyoff_glue_step(keyoff_glue_t* g);
 
 /* The sequence has started: the log writer must close its files (none exists yet, T13c+). */

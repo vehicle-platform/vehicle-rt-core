@@ -14,7 +14,9 @@
 #include "hal/host/vbus.h"
 #include "platform.h"
 #include "services/can_if.h"
+#include "platform_uds.h"
 #include "services/can_sm.h"
+#include "services/diag.h"
 #include "services/power_io.h"
 #include "services/timebase.h"
 #include "services/vehicle_signals.h"
@@ -40,6 +42,7 @@ static keyoff_glue_t g;
 static struct platform_shutdown_request_t last_req;
 static uint32_t req_frames;
 static uint32_t last_req_ms;
+static bool tester_latched;
 
 void setUp(void)
 {
@@ -54,6 +57,8 @@ void setUp(void)
     TEST_ASSERT_TRUE(can_port_host_bind_vbus(CAN_PORT_PLATFORM, &bus_p, node_dut));
     TEST_ASSERT_TRUE(can_port_host_bind_vbus(CAN_PORT_VEHICLE, &bus_v, node_vehicle));
     can_if_init();
+    diag_init(timebase_now_ms());
+    tester_latched = false;
     TEST_ASSERT_TRUE(keyoff_glue_open(&g));
     TEST_ASSERT_EQUAL(CAN_PORT_OK, can_if_apply_filters(CAN_PORT_PLATFORM));
     can_sm_step(CAN_PORT_VEHICLE);
@@ -92,6 +97,9 @@ static void peer_drain(void)
 
 static void pass(void)
 {
+    const diag_vehicle_tester_t st = {false, true, tester_latched,
+                                      (uint8_t)PLATFORM_UDS_VEHICLE_TESTER_STATUS_FAULT_NONE};
+    diag_set_vehicle_tester(&st, timebase_now_ms());
     can_sm_step(CAN_PORT_PLATFORM);
     (void)can_if_dispatch(CAN_PORT_PLATFORM, 32u);
     keyoff_glue_step(&g);
@@ -147,17 +155,39 @@ static void test_open_asserts_hold_and_registers_0x122_on_the_platform_bus(void)
     TEST_ASSERT_EQUAL_UINT32(0u, can_if_unrouted_count(CAN_PORT_PLATFORM));
 }
 
-static void test_open_after_the_filters_are_sealed_is_refused_and_steps_do_nothing(void)
+static void test_open_after_the_filters_are_sealed_is_refused_but_hold_stays_bounded(void)
 {
+    /* safety review MAJOR-2: a refused receiver must not make HOLD unbounded */
     keyoff_glue_t late;
     TEST_ASSERT_FALSE(keyoff_glue_open(&late));
-    const uint32_t writes = power_io_host_hold_writes();
-    keyoff_glue_step(&late);
-    keyoff_glue_step(NULL);
-    TEST_ASSERT_EQUAL_UINT32(writes, power_io_host_hold_writes());
+    TEST_ASSERT_TRUE(late.active);
+    TEST_ASSERT_TRUE(power_io_host_hold());
+    power_io_host_set_kl15(HAL_KL15_ON);
+    for (uint32_t t = 0u; t < 1000u; t += 10u) {
+        write_signals(0u, 0.0f, 13.5f);
+        keyoff_glue_step(&late);
+        hal_time_host_advance(10u);
+    }
+    power_io_host_set_kl15(HAL_KL15_OFF);
+    for (uint32_t t = 0u; t < KEYOFF_TIMEOUT_MS + 2000u; t += 10u) {
+        write_signals(0u, 0.0f, 13.5f);
+        keyoff_glue_step(&late);
+        hal_time_host_advance(10u);
+    }
+    TEST_ASSERT_FALSE(power_io_host_hold());
     TEST_ASSERT_FALSE(keyoff_glue_open(NULL));
-    TEST_ASSERT_FALSE(keyoff_glue_close_logs(&late));
+    keyoff_glue_step(NULL);
     TEST_ASSERT_FALSE(keyoff_glue_close_logs(NULL));
+}
+
+static void test_a_glue_that_never_opened_does_nothing(void)
+{
+    keyoff_glue_t never;
+    (void)memset(&never, 0, sizeof never);
+    const uint32_t writes = power_io_host_hold_writes();
+    keyoff_glue_step(&never);
+    TEST_ASSERT_EQUAL_UINT32(writes, power_io_host_hold_writes());
+    TEST_ASSERT_FALSE(keyoff_glue_close_logs(&never));
 }
 
 static void test_request_none_goes_out_every_cycle_while_running(void)
@@ -256,6 +286,25 @@ static void test_unreadable_sense_is_bounded_by_the_software_timer(void)
     TEST_ASSERT_FALSE(power_io_host_hold());
 }
 
+static void test_valid_idle_engine_speed_with_an_unreadable_sense_never_halts_the_pi(void)
+{
+    /* key on, engine off, pin unconfigured (UNKNOWN): the ECU answers 0 rpm for 10 minutes */
+    run(600000u, 100u, true, 0u, 13.5f);
+    TEST_ASSERT_TRUE(power_io_host_hold());
+    TEST_ASSERT_FALSE(keyoff_glue_close_logs(&g));
+    TEST_ASSERT_EQUAL_UINT8(REQ_NONE, last_req.shutdown_request);
+}
+
+static void test_a_latched_tester_with_an_unreadable_sense_never_halts_the_pi(void)
+{
+    /* riding with the vehicle port latched: the engine speed turns STALE but the engine runs */
+    run(1000u, 100u, true, 4000u, 13.5f);
+    tester_latched = true;
+    run(600000u, 100u, false, 0u, 0.0f);
+    TEST_ASSERT_TRUE(power_io_host_hold());
+    TEST_ASSERT_FALSE(keyoff_glue_close_logs(&g));
+}
+
 static void test_a_key_cycle_before_halting_returns_to_running(void)
 {
     start_key_off();
@@ -280,7 +329,10 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_open_asserts_hold_and_registers_0x122_on_the_platform_bus);
-    RUN_TEST(test_open_after_the_filters_are_sealed_is_refused_and_steps_do_nothing);
+    RUN_TEST(test_open_after_the_filters_are_sealed_is_refused_but_hold_stays_bounded);
+    RUN_TEST(test_a_glue_that_never_opened_does_nothing);
+    RUN_TEST(test_valid_idle_engine_speed_with_an_unreadable_sense_never_halts_the_pi);
+    RUN_TEST(test_a_latched_tester_with_an_unreadable_sense_never_halts_the_pi);
     RUN_TEST(test_request_none_goes_out_every_cycle_while_running);
     RUN_TEST(test_key_off_sends_a_request_and_ready_to_cut_releases_hold);
     RUN_TEST(test_ack_for_another_request_id_is_ignored);

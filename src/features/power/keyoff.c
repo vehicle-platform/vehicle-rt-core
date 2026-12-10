@@ -1,6 +1,8 @@
 #include "features/power/keyoff.h"
 
 #include "services/can_if.h"
+#include "services/diag.h"
+#include "platform_uds.h"
 #include "services/power_io.h"
 #include "services/timebase.h"
 #include "services/vehicle_signals.h"
@@ -42,6 +44,9 @@ bool keyoff_glue_open(keyoff_glue_t* g)
     keyoff_ack_init(&g->ack);
     keyoff_bound_init(&g->bound);
     power_io_set_hold(true); /* fail-safe: the supply stays on until a bounded sequence ends */
+    /* The core is bounded by its own timeout without the receiver, so a refused registration
+     * still steps (acknowledgements are then never fresh) and HOLD is still released. */
+    g->active = true;
     g->opened = (can_if_register_rx(CAN_PORT_PLATFORM, PLATFORM_SHUTDOWN_ACK_FRAME_ID,
                                     PLATFORM_SHUTDOWN_ACK_IS_EXTENDED != 0, keyoff_on_rx,
                                     g) == CAN_IF_OK);
@@ -51,7 +56,7 @@ bool keyoff_glue_open(keyoff_glue_t* g)
 // cppcheck-suppress misra-c2012-8.7 ; DEV-002: called by the host program and the H7 comms task
 void keyoff_glue_step(keyoff_glue_t* g)
 {
-    if ((g == NULL) || !g->opened) {
+    if ((g == NULL) || !g->active) {
         return;
     }
     const uint32_t now = timebase_now_ms();
@@ -62,8 +67,11 @@ void keyoff_glue_step(keyoff_glue_t* g)
     (void)vehicle_signals_get((uint32_t)VEHICLE_CL250_IDX_ENGINE_SPEED, now, &speed);
     (void)vehicle_signals_get((uint32_t)VEHICLE_CL250_IDX_BATTERY_VOLTAGE, now, &battery);
 
+    const diag_vehicle_tester_t tester = diag_vehicle_tester(now);
+    const bool ecu_silent = !tester.latched && !tester.ecu_present &&
+                            (tester.fault != (uint8_t)PLATFORM_UDS_VEHICLE_TESTER_STATUS_FAULT_NOT_RUNNING);
     keyoff_in_t in;
-    keyoff_glue_inputs(&in, &g->bound, power_io_kl15(), &speed, &battery, &g->ack, now);
+    keyoff_glue_inputs(&in, &g->bound, power_io_kl15(), &speed, &battery, &g->ack, ecu_silent, now);
     keyoff_step(&g->core, &in, now, &g->out);
     power_io_set_hold(g->out.hold);
     if (com_cycle_due(&g->cycle, now)) {
@@ -74,5 +82,5 @@ void keyoff_glue_step(keyoff_glue_t* g)
 // cppcheck-suppress misra-c2012-8.7 ; DEV-002: the log writer (T13c) and the tests
 bool keyoff_glue_close_logs(const keyoff_glue_t* g)
 {
-    return (g != NULL) && g->opened && g->out.close_logs;
+    return (g != NULL) && g->active && g->out.close_logs;
 }

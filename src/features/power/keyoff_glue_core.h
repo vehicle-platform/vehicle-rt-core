@@ -24,7 +24,7 @@ extern "C" {
 #define KEYOFF_ACK_TIMEOUT_MS (3u * PLATFORM_SHUTDOWN_ACK_CYCLE_TIME_MS)
 
 /* Software bound on HOLD on-time (README item 2): the KL15 sense unreadable for this long with
- * the engine not running is treated as key off, so a stuck or unconfigured sense cannot hold
+ * the ECU silent is treated as key off, so a stuck or unconfigured sense cannot hold
  * the supply forever. PROVISIONAL (T73). A stuck-on sense is not detectable in software: the
  * hardware cap (item 1/Board A) covers it. */
 #define KEYOFF_KL15_INVALID_MAX_MS 60000u
@@ -57,12 +57,15 @@ void keyoff_bound_init(keyoff_bound_t* b);
 
 /* Fills in for keyoff_core. engine_speed: EngineSpeed DID sample; NONE/STALE/zero-state give
  * neither engine_running nor engine_stopped (README item 3). battery: BatteryVoltage DID
- * sample, valid only while VALID and in a plausible range. The KL15 sense unreadable for
- * KEYOFF_KL15_INVALID_MAX_MS with the engine not running is presented as a valid, low KL15. */
+ * sample, valid only while VALID and in a plausible range. ecu_silent: the vehicle tester runs, is
+ * not latched and reports the ECU absent (so its silence is real). The KL15 sense unreadable for
+ * KEYOFF_KL15_INVALID_MAX_MS with no VALID engine speed (0 rpm is VALID: the ECU is powered) and
+ * a silent ECU is presented as a valid, low KL15; a latched tester or a powered ECU never counts
+ * (the hardware HOLD timer bounds those cases). */
 void keyoff_glue_inputs(keyoff_in_t* in, keyoff_bound_t* bound, hal_kl15_t kl15,
                         const vehicle_signal_sample_t* engine_speed,
                         const vehicle_signal_sample_t* battery, const keyoff_ack_t* ack,
-                        uint32_t now_ms);
+                        bool ecu_silent, uint32_t now_ms);
 
 /* The 0x121 payload for out through the generated pack_checked; false if it refuses. */
 bool keyoff_request_frame(const keyoff_out_t* out, uint8_t data[PLATFORM_SHUTDOWN_REQUEST_LENGTH]);

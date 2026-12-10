@@ -93,11 +93,11 @@ static void test_inputs_carry_a_fresh_ack_and_drop_a_stale_one(void)
     keyoff_bound_init(&b);
     ack_frame((uint8_t)READY, 7u, d);
     (void)keyoff_ack_rx(&a, d, ACK_LEN, 1000u);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, 1100u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, true, 1100u);
     TEST_ASSERT_TRUE(in.ack_fresh);
     TEST_ASSERT_EQUAL_UINT8(READY, in.ack_state);
     TEST_ASSERT_EQUAL_UINT8(7u, in.ack_id);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, 1000u + KEYOFF_ACK_TIMEOUT_MS + 1u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, true, 1000u + KEYOFF_ACK_TIMEOUT_MS + 1u);
     TEST_ASSERT_FALSE(in.ack_fresh);
     TEST_ASSERT_EQUAL_UINT8(0u, in.ack_state);
 }
@@ -111,22 +111,22 @@ static void test_engine_flags_follow_the_sample_state(void)
     keyoff_ack_init(&a);
     keyoff_bound_init(&b);
     vehicle_signal_sample_t s = sample(VEHICLE_SIGNAL_VALID, 4000u, 1000.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, true, 0u);
     TEST_ASSERT_TRUE(in.engine_running);
     TEST_ASSERT_FALSE(in.engine_stopped);
     s = sample(VEHICLE_SIGNAL_STALE, 4000u, 1000.0f); /* the ECU lost power at key-off */
-    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, true, 0u);
     TEST_ASSERT_FALSE(in.engine_running);
     TEST_ASSERT_FALSE(in.engine_stopped); /* unknown: no low-voltage trip */
     s = sample(VEHICLE_SIGNAL_NONE, 0u, 0.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, true, 0u);
     TEST_ASSERT_FALSE(in.engine_running);
     TEST_ASSERT_FALSE(in.engine_stopped);
     s = sample(VEHICLE_SIGNAL_VALID, 0u, 0.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, &s, NULL, &a, true, 0u);
     TEST_ASSERT_FALSE(in.engine_running);
     TEST_ASSERT_TRUE(in.engine_stopped);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, NULL, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, NULL, NULL, &a, true, 0u);
     TEST_ASSERT_FALSE(in.engine_running);
     TEST_ASSERT_FALSE(in.engine_stopped);
 }
@@ -139,19 +139,19 @@ static void test_battery_is_valid_only_for_a_valid_plausible_sample(void)
     keyoff_ack_init(&a);
     keyoff_bound_init(&b);
     vehicle_signal_sample_t s = sample(VEHICLE_SIGNAL_VALID, 0u, 12.345f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, true, 0u);
     TEST_ASSERT_TRUE(in.battery_valid);
     TEST_ASSERT_EQUAL_UINT16(12345u, in.battery_mv);
     s = sample(VEHICLE_SIGNAL_STALE, 0u, 12.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, true, 0u);
     TEST_ASSERT_FALSE(in.battery_valid);
     s = sample(VEHICLE_SIGNAL_VALID, 0u, -1.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, true, 0u);
     TEST_ASSERT_FALSE(in.battery_valid);
     s = sample(VEHICLE_SIGNAL_VALID, 0u, 1000.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, &s, &a, true, 0u);
     TEST_ASSERT_FALSE(in.battery_valid);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, true, 0u);
     TEST_ASSERT_FALSE(in.battery_valid);
 }
 
@@ -162,11 +162,11 @@ static void test_kl15_levels_map_and_unknown_is_invalid(void)
     keyoff_in_t in;
     keyoff_ack_init(&a);
     keyoff_bound_init(&b);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, true, 0u);
     TEST_ASSERT_TRUE(in.kl15_valid && in.kl15_on);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, NULL, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_OFF, NULL, NULL, &a, true, 0u);
     TEST_ASSERT_TRUE(in.kl15_valid && !in.kl15_on);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 0u);
     TEST_ASSERT_FALSE(in.kl15_valid);
 }
 
@@ -178,17 +178,17 @@ static void test_unreadable_sense_becomes_key_off_after_the_bound(void)
     keyoff_in_t in;
     keyoff_ack_init(&a);
     keyoff_bound_init(&b);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, 1000u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 1000u);
     TEST_ASSERT_FALSE(in.kl15_valid);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, 1000u + KEYOFF_KL15_INVALID_MAX_MS - 1u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 1000u + KEYOFF_KL15_INVALID_MAX_MS - 1u);
     TEST_ASSERT_FALSE(in.kl15_valid);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, 1000u + KEYOFF_KL15_INVALID_MAX_MS);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 1000u + KEYOFF_KL15_INVALID_MAX_MS);
     TEST_ASSERT_TRUE(in.kl15_valid);
     TEST_ASSERT_FALSE(in.kl15_on);
     /* a readable sense restarts the bound */
-    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, 1000u + KEYOFF_KL15_INVALID_MAX_MS + 1u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_ON, NULL, NULL, &a, true, 1000u + KEYOFF_KL15_INVALID_MAX_MS + 1u);
     TEST_ASSERT_TRUE(in.kl15_on);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, 1000u + KEYOFF_KL15_INVALID_MAX_MS + 2u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 1000u + KEYOFF_KL15_INVALID_MAX_MS + 2u);
     TEST_ASSERT_FALSE(in.kl15_valid);
 }
 
@@ -200,16 +200,39 @@ static void test_a_running_engine_holds_the_bound_off(void)
     keyoff_ack_init(&a);
     keyoff_bound_init(&b);
     const vehicle_signal_sample_t run = sample(VEHICLE_SIGNAL_VALID, 4000u, 1000.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &run, NULL, &a, 0u);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &run, NULL, &a, 5u * KEYOFF_KL15_INVALID_MAX_MS);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &run, NULL, &a, true, 0u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &run, NULL, &a, true, 5u * KEYOFF_KL15_INVALID_MAX_MS);
     TEST_ASSERT_FALSE(in.kl15_valid);
     /* the engine stops (or its DID goes STALE): the bound starts only now */
     const vehicle_signal_sample_t stale = sample(VEHICLE_SIGNAL_STALE, 4000u, 1000.0f);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &stale, NULL, &a, 5u * KEYOFF_KL15_INVALID_MAX_MS + 10u);
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &stale, NULL, &a, true, 5u * KEYOFF_KL15_INVALID_MAX_MS + 10u);
     TEST_ASSERT_FALSE(in.kl15_valid);
-    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &stale, NULL, &a,
+    keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &stale, NULL, &a, true,
                        5u * KEYOFF_KL15_INVALID_MAX_MS + 10u + KEYOFF_KL15_INVALID_MAX_MS);
     TEST_ASSERT_TRUE(in.kl15_valid);
+}
+
+static void test_a_valid_engine_speed_or_a_noisy_ecu_never_counts_toward_the_bound(void)
+{
+    keyoff_ack_t a;
+    keyoff_bound_t b;
+    keyoff_in_t in;
+    keyoff_ack_init(&a);
+    keyoff_bound_init(&b);
+    const vehicle_signal_sample_t idle = sample(VEHICLE_SIGNAL_VALID, 0u, 0.0f); /* key on, engine off */
+    for (uint32_t t = 0u; t <= 20u * KEYOFF_KL15_INVALID_MAX_MS; t += 1000u) {
+        keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, &idle, NULL, &a, true, t);
+        TEST_ASSERT_FALSE(in.kl15_valid);
+    }
+    /* a latched or stopped tester: silence is not proof of key off */
+    for (uint32_t t = 0u; t <= 20u * KEYOFF_KL15_INVALID_MAX_MS; t += 1000u) {
+        keyoff_glue_inputs(&in, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, false, t);
+        TEST_ASSERT_FALSE(in.kl15_valid);
+    }
+    keyoff_glue_inputs(&in, NULL, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 0u); /* NULL: no-op */
+    keyoff_glue_inputs(NULL, &b, HAL_KL15_UNKNOWN, NULL, NULL, &a, true, 0u);
+    keyoff_ack_init(NULL);
+    keyoff_bound_init(NULL);
 }
 
 static void test_request_frame_packs_the_out_fields(void)
@@ -247,6 +270,7 @@ int main(void)
     RUN_TEST(test_kl15_levels_map_and_unknown_is_invalid);
     RUN_TEST(test_unreadable_sense_becomes_key_off_after_the_bound);
     RUN_TEST(test_a_running_engine_holds_the_bound_off);
+    RUN_TEST(test_a_valid_engine_speed_or_a_noisy_ecu_never_counts_toward_the_bound);
     RUN_TEST(test_request_frame_packs_the_out_fields);
     return UNITY_END();
 }
