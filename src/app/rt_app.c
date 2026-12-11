@@ -9,6 +9,7 @@
 #include "features/uds/uds_client.h"
 #include "features/uds/uds_server.h"
 #include "features/vehicle_republish/vehicle_republish.h"
+#include "platform.h"
 #include "services/can_if.h"
 #include "services/diag.h"
 #include "services/ride_records.h"
@@ -16,6 +17,15 @@
 #include "services/vehicle_signals.h"
 
 #include <string.h>
+
+/* The watchdog windows must cover a late cycle of their task (a window below that would reset a healthy
+ * node), and the key-off pacing cannot be faster than the comms period. */
+_Static_assert(RT_APP_EKF_WDG_WINDOW_MS >= (2u * PLATFORM_EKF_LEAN_CYCLE_TIME_MS),
+               "the EKF watchdog window must cover a late cycle");
+_Static_assert(RT_APP_COMMS_WDG_WINDOW_MS >= (10u * RT_APP_COMMS_PERIOD_MS),
+               "the comms watchdog window must cover a late pass");
+_Static_assert(RT_APP_KEYOFF_PERIOD_MS >= RT_APP_COMMS_PERIOD_MS,
+               "the key-off glue cannot be paced faster than the comms task runs");
 
 /* Static storage only (invariant 5). Zero-initialised .bss; rt_app_boot() resets every object. */
 static uds_client_t client;

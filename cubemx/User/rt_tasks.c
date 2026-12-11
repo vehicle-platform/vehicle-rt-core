@@ -33,11 +33,6 @@
 #define COMMS_PERIOD_TICKS RT_APP_COMMS_PERIOD_MS
 
 _Static_assert(WATCHDOG_EXPECTED_TASKS == RT_TASKS_SUPERVISED, "supervised task count mismatch");
-_Static_assert(RT_APP_EKF_WDG_WINDOW_MS >= (2u * PLATFORM_EKF_LEAN_CYCLE_TIME_MS),
-               "the EKF watchdog window must cover a late cycle");
-_Static_assert(RT_APP_COMMS_WDG_WINDOW_MS >= (10u * RT_APP_COMMS_PERIOD_MS),
-               "the comms watchdog window must cover a late pass");
-
 extern FDCAN_HandleTypeDef hfdcan1;
 extern FDCAN_HandleTypeDef hfdcan2;
 
