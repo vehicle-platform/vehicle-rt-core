@@ -3,12 +3,12 @@
  * refresh happens in the supervisor task (the default task, Src/main.c USER CODE 5). Red-zone,
  * invariant-8 code (watchdog/heartbeat).
  *
- * HONEST STATE UNTIL T13c: no supervised task exists yet (the EKF and comms tasks are T13c),
- * so WATCHDOG_EXPECTED_TASKS is 0 and the refresh is EFFECTIVELY UNCONDITIONAL: the default
- * task feeds IWDG1 every 100 ms whatever the other code does. Only the IWDG timeout protects
- * against a hung scheduler or a starved default task. The supervision (services/wdg_sup)
- * takes over the moment WATCHDOG_EXPECTED_TASKS is raised above 0: then every one of that many
- * tasks must register a counter and move it within its window, or the refresh is withheld.
+ * STATE (T13c slice 1): the EKF task and the comms task (User/rt_tasks.c) are created and register
+ * their alive counters, so WATCHDOG_EXPECTED_TASKS is 2 and the refresh is CONDITIONAL: the default
+ * task feeds IWDG1 only when every expected task's counter moved within its window (RT_APP_*_WDG_WINDOW_MS
+ * of app/rt_app.h), else the refresh is withheld and the IWDG1 resets the node within its 0.5 s
+ * timeout. A build with WATCHDOG_EXPECTED_TASKS 0 would feed unconditionally (watchdog.c); it is not
+ * a configuration of this image. The supervisor task is the default task (Src/main.c USER CODE 5).
  * The supervisor does NOT supervise itself (a loop that bumps its own counter proves nothing).
  */
 #ifndef WATCHDOG_H
@@ -25,8 +25,8 @@ extern "C" {
 
 /* Supervised tasks the image creates and must register. Src/main.c asserts at compile time
  * that this equals RTCORE_SUPERVISED_TASKS_CREATED, and watchdog_boot_check() checks the
- * registered count at run time. Raise both together when T13c creates a task. */
-#define WATCHDOG_EXPECTED_TASKS 0u
+ * registered count at run time. Raise both together when a supervised task is created. */
+#define WATCHDOG_EXPECTED_TASKS 2u /* the EKF task and the comms task, User/rt_tasks.c (T13c slice 1) */
 
 /* Boot, before the scheduler starts: clears the supervision table. */
 void watchdog_init(void);

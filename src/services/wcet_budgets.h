@@ -13,4 +13,11 @@
 #define WCET_BUDGET_EKF_US 1000u
 #define WCET_PERIOD_EKF_US 20000u
 
+/* Comms pass (T13c slice 1): comms_pass() plus the key-off glue step, every 1 ms (RT_APP_COMMS_PERIOD_MS).
+ * 400 us = 40 % of the CPU as a design ceiling: the pass has no long loop (at most
+ * COMMS_RX_PER_PASS frames per port, one ISO-TP frame per pass), and 60 % stays for the EKF task
+ * (5 %), the supervisor and the ISRs. The H743 measurement replaces it by a recorded decision. */
+#define WCET_BUDGET_COMMS_US 400u
+#define WCET_PERIOD_COMMS_US 1000u
+
 #endif /* SERVICES_WCET_BUDGETS_H */

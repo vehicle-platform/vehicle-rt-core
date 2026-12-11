@@ -53,7 +53,7 @@ bool watchdog_service(uint32_t now_ms)
 {
     bool refreshed = false;
 #if WATCHDOG_EXPECTED_TASKS == 0u
-    /* No supervised task exists yet (T13c): effectively unconditional, see watchdog.h. */
+    /* A build without supervised tasks: unconditional, see watchdog.h (not this image). */
     const bool allowed = true;
 #else
     const bool allowed = wdg_sup_all_alive(&sup, now_ms);
