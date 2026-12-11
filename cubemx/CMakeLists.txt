@@ -161,7 +161,7 @@ set_source_files_properties(../src/features/cornering/lean_core.c PROPERTIES COM
 # T13b: FDCAN internal-loopback bring-up test (User/can_selftest.c, main.c USER CODE 2). Off by
 # default; configure with -DRTCORE_FDCAN_LOOPBACK_TEST=ON (tests/bench/fdcan_loopback.md).
 option(RTCORE_FDCAN_LOOPBACK_TEST "Run the FDCAN2 internal-loopback self-test at boot" OFF)
-option(RTCORE_BOOT_START_FDCAN "Start the FDCAN controllers at boot (main.c USER CODE 2)" OFF)
+option(RTCORE_BOOT_START_FDCAN "Start the FDCAN controllers at boot (User/rt_tasks.c, after the filters)" OFF)
 if(RTCORE_FDCAN_LOOPBACK_TEST AND RTCORE_BOOT_START_FDCAN)
     message(FATAL_ERROR "RTCORE_FDCAN_LOOPBACK_TEST and RTCORE_BOOT_START_FDCAN are exclusive")
 endif()

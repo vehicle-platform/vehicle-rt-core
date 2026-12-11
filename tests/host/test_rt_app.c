@@ -7,6 +7,7 @@
  */
 #include "app/rt_app.h"
 #include "app/host/sim_ecu.h"
+#include "keyoff_peer.h"
 #include "hal/host/can_port_host.h"
 #include "hal/host/hal_time_host.h"
 #include "hal/host/imu_host.h"
@@ -35,6 +36,7 @@ typedef struct {
     uint32_t vehicle_frames; /* anything rt-core put on the vehicle bus */
     uint32_t shutdown_requests; /* 0x121 on the platform bus */
     uint32_t heartbeats;     /* 0x081 on the platform bus */
+    uint32_t shutdown_active; /* 0x121 frames asking for a shutdown */
 } seen_t;
 
 void setUp(void)
@@ -91,6 +93,11 @@ static seen_t run(uint32_t ms, bool ekf_runs, bool imu_feeds)
         while (vbus_recv(&bus_p, node_pspy, &got) == CAN_PORT_OK) {
             if (got.id == PLATFORM_SHUTDOWN_REQUEST_FRAME_ID) {
                 seen.shutdown_requests++;
+                struct platform_shutdown_request_t r;
+                keyoff_peer_decode_request(got.data, &r);
+                if (r.shutdown_request != PLATFORM_SHUTDOWN_REQUEST_SHUTDOWN_REQUEST_NONE_CHOICE) {
+                    seen.shutdown_active++;
+                }
             } else if (got.id == PLATFORM_HEARTBEAT_RT_CORE_FRAME_ID) {
                 seen.heartbeats++;
             } else {
@@ -128,12 +135,15 @@ static void test_REQ_WDG_RESET_LATCH_tester_stays_off_while_the_latch_holds(void
     TEST_ASSERT_TRUE(st->tester_inhibited);
     TEST_ASSERT_FALSE(st->tester_open);
     /* The whole boot: nothing is ever sent on the vehicle bus, in every phase of the run
-     * (including a 60 s stable-run window, the point where the glue's bound would count). */
-    const seen_t s = run(5000u, true, true);
+     * (65 s: past the 60 s point where the glue's KL15 bound would count). */
+    const seen_t s = run(65000u, true, true);
     TEST_ASSERT_EQUAL_UINT32(0u, s.vehicle_frames);
     /* the rest of the node keeps running: heartbeat and the key-off request cycle */
     TEST_ASSERT_GREATER_THAN_UINT32(10u, s.heartbeats);
-    TEST_ASSERT_GREATER_THAN_UINT32(40u, s.shutdown_requests);
+    TEST_ASSERT_GREATER_THAN_UINT32(600u, s.shutdown_requests);
+    /* KL15 unknown for 65 s with the tester closed: the ECU is not provably silent, so the 60 s
+     * software bound never counts and no sequence starts (safety review MAJOR-1). */
+    TEST_ASSERT_EQUAL_UINT32(0u, s.shutdown_active);
 }
 
 static void test_the_keyoff_glue_steps_every_100_ms_not_every_pass(void)

@@ -29,6 +29,8 @@
  * high-water marks (rt_stats_collect) and the sizes are trimmed by a recorded change. */
 #define EKF_TASK_STACK_WORDS 768u
 #define COMMS_TASK_STACK_WORDS 2048u
+/* The vehicle port refuses every write until the tester slice (can_port_fdcan.c, D-021, D-037). */
+#define RT_TASKS_VEHICLE_TX_CAPABLE 0
 #define EKF_PERIOD_TICKS PLATFORM_EKF_LEAN_CYCLE_TIME_MS
 #define COMMS_PERIOD_TICKS RT_APP_COMMS_PERIOD_MS
 
@@ -101,9 +103,12 @@ bool rt_tasks_create(void)
 #else
     bool ok = true;
 #endif
-    /* The vehicle-bus tester stays off for the whole boot while the consecutive-IWDG-reset latch
-     * holds (T13b slice 2 follow-up): a node in a reset loop must not talk to the ECU. */
-    ok = ok && rt_app_boot(boot_wdg_reset_latched());
+    /* The vehicle-bus tester stays off (a) for the whole boot while the consecutive-IWDG-reset latch
+     * holds: a node in a reset loop must not talk to the ECU; and (b) while this image's vehicle port
+     * cannot transmit (RT_TASKS_VEHICLE_TX_CAPABLE 0, tester slice not done): an open tester whose
+     * requests never leave would read the ECU as silent and let the KL15 software bound (60 s) start
+     * a key-off sequence on every boot (safety review MAJOR-1). Closed, the tester reads NOT_RUNNING. */
+    ok = ok && rt_app_boot(boot_wdg_reset_latched() || (RT_TASKS_VEHICLE_TX_CAPABLE == 0));
 #if defined(RTCORE_BOOT_START_FDCAN)
     /* The acceptance filters must have been accepted before the controllers join the bus. */
     ok = ok && rt_app_status()->filters_ok && can_port_fdcan_start(CAN_PORT_VEHICLE, BOOT_FDCAN1_EXPECTED_BPS) &&

@@ -476,6 +476,12 @@ jobs:
 
       # T13b slice 2 / T89: per-region size budgets (tools/size_budgets.json) on the linked image.
       # The canary shrinks the DTCM budget below the image and must fail.
+      # The bring-up variant (ports bound, filters checked, controllers started) must keep building.
+      - name: Build the CubeMX image (Debug, RTCORE_BOOT_START_FDCAN)
+        run: |
+          cmake -S cubemx --preset Debug -B "$RUNNER_TEMP/fdcan-start" -DRTCORE_BOOT_START_FDCAN=ON
+          cmake --build "$RUNNER_TEMP/fdcan-start"
+
       - name: Size budgets per memory region (readelf)
         run: |
           sed 's/"budget": 98304/"budget": 4096/' tools/size_budgets.json > "$RUNNER_TEMP/tight.json"
