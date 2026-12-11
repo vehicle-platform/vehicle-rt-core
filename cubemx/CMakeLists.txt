@@ -86,7 +86,77 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/services/alive_core.c
     ../src/services/wdg_sup.c
     ../src/services/wcet_core.c
+    # T13c slice 1: the comms task and the EKF task (User/rt_tasks.c) run the portable app body
+    # (src/app/rt_app.c) and every service and feature it uses: the same files as the
+    # vehicle_rtcore_logic and vehicle_rtcore_fw libraries of src/CMakeLists.txt (tools/check_image_sources.py
+    # keeps the two lists equal, CI), with the Cortex-M7 bindings of the
+    # HAL below. The derived-signal task (features/derived) is not part of this slice.
+    User/rt_tasks.c
+    User/hal_time_m7.c
+    User/imu_unbound.c
+    User/power_io_unbound.c
+    ../src/app/comms.c
+    ../src/app/rt_app.c
+    ../src/features/uds/isotp_core.c
+    ../src/features/uds/dtc_snapshot_core.c
+    ../src/features/uds/uds_client_core.c
+    ../src/features/uds/uds_server_core.c
+    ../src/features/vehicle_republish/vehicle_republish_core.c
+    ../src/features/heartbeat/heartbeat_core.c
+    ../src/features/safety_hb/safety_hb_core.c
+    ../src/features/power/keyoff_core.c
+    ../src/features/power/keyoff_glue_core.c
+    ../src/services/can_sm_core.c
+    ../src/services/com_core.c
+    ../src/services/imu_core.c
+    ../src/services/lean_health_core.c
+    ../src/services/ride_records_core.c
+    ../src/features/cornering/lean_core.c
+    ../src/features/cornering/lean_tx_core.c
+    ../src/services/timebase.c
+    ../src/services/can_if.c
+    ../src/services/can_sm.c
+    ../src/services/vehicle_signals.c
+    ../src/services/diag.c
+    ../src/services/com.c
+    ../src/services/snapshot.c
+    ../src/services/imu.c
+    ../src/services/lean_health.c
+    ../src/services/derived_inputs.c
+    ../src/services/ride_records.c
+    ../src/services/tester_epoch.c
+    ../src/services/tester_quality.c
+    ../src/services/power_io.c
+    ../src/features/uds/isotp_link.c
+    ../src/features/uds/uds_client.c
+    ../src/features/uds/uds_server.c
+    ../src/features/vehicle_republish/vehicle_republish.c
+    ../src/features/heartbeat/heartbeat.c
+    ../src/features/safety_hb/safety_hb.c
+    ../src/features/power/keyoff.c
+    ../src/features/cornering/lean.c
+    ../src/features/cornering/lean_tx.c
+    # Generated code of vehicle-defs (pack/unpack, E2E, DID table, D-020 gates, UDS tables)
+    ../external/vehicle-defs/gen/c/rt_core/vehicle_cl250.c
+    ../external/vehicle-defs/gen/c/rt_core/vehicle_cl250_derived.c
+    ../external/vehicle-defs/gen/c/rt_core/platform_uds.c
+    ../external/vehicle-defs/gen/c/rt_core/platform.c
+    ../external/vehicle-defs/gen/c/rt_core/platform_e2e.c
+    ../external/vehicle-defs/gen/c/rt_core/vehicle_e2e.c
 )
+
+# DID 0xF189 (SW version) reports the CMake project version of the repo (D-036), read from the root
+# CMakeLists.txt so the image and the host build agree; the lean core uses sinf/cosf/sqrtf with IEEE
+# semantics (never -ffast-math) and no errno side effect.
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../CMakeLists.txt RT_CORE_PROJECT_LINE REGEX "^project\\(vehicle_rt_core VERSION [0-9.]+")
+string(REGEX MATCH "VERSION ([0-9.]+)" RT_CORE_VERSION_MATCH "${RT_CORE_PROJECT_LINE}")
+set(RT_CORE_VERSION "${CMAKE_MATCH_1}")
+if(NOT RT_CORE_VERSION)
+    message(FATAL_ERROR "cannot read the project version from ../CMakeLists.txt")
+endif()
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE VEHICLE_RTCORE_VERSION="${RT_CORE_VERSION}")
+# lean_core.c defines its own finite(): build it as strict C11 (the image defaults to gnu11, whose math.h declares finite()).
+set_source_files_properties(../src/features/cornering/lean_core.c PROPERTIES COMPILE_OPTIONS "-fno-math-errno;-std=c11")
 
 # T13b: FDCAN internal-loopback bring-up test (User/can_selftest.c, main.c USER CODE 2). Off by
 # default; configure with -DRTCORE_FDCAN_LOOPBACK_TEST=ON (tests/bench/fdcan_loopback.md).

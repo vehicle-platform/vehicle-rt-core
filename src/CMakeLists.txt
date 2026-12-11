@@ -92,6 +92,7 @@ add_library(vehicle_rtcore_fw STATIC
     features/cornering/lean_tx.c
     features/derived/derived.c
     app/comms.c
+    app/rt_app.c
 )
 target_link_libraries(vehicle_rtcore_fw PUBLIC vehicle_rtcore_logic vehicle_defs_gen)
 # DID 0xF189 (SW version) reports the CMake project version (D-036, D-040).

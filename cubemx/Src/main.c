@@ -27,6 +27,7 @@
 #include "can_selftest.h"
 #include "dma_region.h"
 #include "rt_stats.h"
+#include "rt_tasks.h"
 #include "watchdog.h"
 /* USER CODE END Includes */
 
@@ -38,9 +39,9 @@ typedef StaticTask_t osStaticThreadDef_t;
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-/* Tasks that register with the watchdog supervision (User/watchdog.h). Raise this and
- * WATCHDOG_EXPECTED_TASKS together when T13c creates the EKF and comms tasks. */
-#define RTCORE_SUPERVISED_TASKS_CREATED 0u
+/* Tasks that register with the watchdog supervision (User/watchdog.h): the EKF task and the comms
+ * task of User/rt_tasks.c (T13c slice 1). Raise this and WATCHDOG_EXPECTED_TASKS together. */
+#define RTCORE_SUPERVISED_TASKS_CREATED RT_TASKS_SUPERVISED
 _Static_assert(WATCHDOG_EXPECTED_TASKS == RTCORE_SUPERVISED_TASKS_CREATED,
                "WATCHDOG_EXPECTED_TASKS must equal the supervised tasks created");
 
@@ -191,20 +192,10 @@ int main(void)
    * The verdict is can_selftest_result (tests/bench/fdcan_loopback.md). Off by default. */
   (void)can_selftest_loopback_run();
 #endif
-#if defined(RTCORE_BOOT_START_FDCAN)
-  /* TODO(T13): the FDCAN port starts the controllers here. Off in this image (no frame is
-   * exchanged, and Renode's M_CAN model does not store NBTP, so the read-back would fail).
-   * boot_fdcan_start() checks the run-time kernel clock and the NBTP read-back with
-   * can_timing_nbtp_ok() and goes to the safe state instead of starting on a mismatch. */
-  if (boot_fdcan_start(&hfdcan1, BOOT_FDCAN1_EXPECTED_BPS) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  if (boot_fdcan_start(&hfdcan2, BOOT_FDCAN2_EXPECTED_BPS) != HAL_OK)
-  {
-    Error_Handler();
-  }
-#endif
+  /* RTCORE_BOOT_START_FDCAN (off by default): the controllers are bound and started in
+   * rt_tasks_create() (User/rt_tasks.c) AFTER the acceptance filters were applied, because the
+   * filters can only be written while the controller is in init mode. boot_fdcan_start() keeps
+   * the run-time kernel clock and NBTP read-back checks. */
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -241,7 +232,13 @@ int main(void)
     Error_Handler();
   }
   /* add threads, ... */
-  /* T13b slice 2: the supervised tasks have registered by now (none yet, T13c). */
+  /* T13c slice 1: the comms task and the EKF task (boots app/rt_app, registers both alive counters
+   * with the watchdog supervision, creates the static tasks). Fail closed on any failure. */
+  if (!rt_tasks_create())
+  {
+    Error_Handler();
+  }
+  /* T13b slice 2: the supervised tasks have registered by now; a count mismatch resets. */
   watchdog_boot_check();
   /* USER CODE END RTOS_THREADS */
 

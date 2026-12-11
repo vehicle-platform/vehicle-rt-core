@@ -245,8 +245,8 @@ jobs:
           # code except the comms pass (the one step call) and the host program, uses the module,
           # so it cannot reach 0x020, the EKF, the heartbeat or anything sent to the safety MCU.
           if grep -rnE --include='*.c' --include='*.h' 'platform_heartbeat_safety_|PLATFORM_HEARTBEAT_SAFETY_E2E|safety_hb' src \
-              | grep -vE '^src/(features/safety_hb/[a-z_]+\.[ch]|app/comms\.(c|h)|app/host/(main|sim_safety)\.(c|h)):'; then
-            echo "::error::the 0x082 monitor (safety_hb, platform_heartbeat_safety_*) is used by features/safety_hb, app/comms and the host program only"
+              | grep -vE '^src/(features/safety_hb/[a-z_]+\.[ch]|app/comms\.(c|h)|app/rt_app\.c|app/host/(main|sim_safety)\.(c|h)):'; then
+            echo "::error::the 0x082 monitor (safety_hb, platform_heartbeat_safety_*) is used by features/safety_hb, app/comms, the boot owner app/rt_app.c (open only) and the host program only"
             exit 1
           fi
           if grep -rnE --include='*.c' --include='*.h' 'safety_hb_step[[:space:]]*\(' src \
@@ -283,6 +283,19 @@ jobs:
             echo "::error::only features/safety_hb reports SAFETY_HEARTBEAT_LOST"
             exit 1
           fi
+          # T13c slice 1: the key-off glue step has exactly one call site in the image, the comms
+          # task's 100 ms gate in src/app/rt_app.c (a second caller would step the glue twice per
+          # pass or from another task: HOLD and the 0x121 cycle have one accessing context).
+          # Definition and tests are not call sites; the target glue must not call it either.
+          calls=$(grep -rnE --include='*.c' '(^|[^_[:alnum:]])keyoff_glue_step[[:space:]]*\(' src cubemx/Src cubemx/User \
+              | grep -vE '^src/features/power/keyoff\.c:' || true)
+          if [ "$(echo "$calls" | grep -c .)" -ne 1 ] || ! echo "$calls" | grep -q '^src/app/rt_app\.c:'; then
+            echo "::error::keyoff_glue_step() must have exactly one call site, in src/app/rt_app.c; found:"
+            echo "$calls"
+            exit 1
+          fi
+          # The CubeMX image builds every portable source the host libraries build.
+          python3 tools/check_image_sources.py
           # 0x120 SafetyRequest: at most one future sender file (none today), which never
           # registers a receiver (it must not be filled from a received frame).
           req=$(grep -rlE --include='*.c' --include='*.h' 'PLATFORM_SAFETY_REQUEST_|platform_safety_request_pack' src || true)

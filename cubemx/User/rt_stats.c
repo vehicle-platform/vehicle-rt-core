@@ -33,6 +33,7 @@ void rt_stats_init(void)
         budget[i] = 0u; /* 0 = no budget */
     }
     budget[RT_PROBE_EKF] = wcet_us_to_cycles(WCET_BUDGET_EKF_US, SystemCoreClock);
+    budget[RT_PROBE_COMMS] = wcet_us_to_cycles(WCET_BUDGET_COMMS_US, SystemCoreClock);
 }
 
 uint32_t rt_stats_cycles(void)
