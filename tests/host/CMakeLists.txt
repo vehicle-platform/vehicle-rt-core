@@ -100,6 +100,20 @@ set_tests_properties(test_imu PROPERTIES TIMEOUT 60)
 # comms side in two threads.
 vehicle_host_test(test_lean_link_stress vehicle_rtcore_fw vehicle_rtcore_sim vehicle_rtcore_hal_host Threads::Threads)
 set_tests_properties(test_lean_link_stress PROPERTIES TIMEOUT 60)
+# The ride log (D-045, D-154) on the host file store; each test has its own directory.
+vehicle_host_test(test_log_block)
+foreach(log_test test_log test_derived_log test_log_stress)
+    vehicle_host_test(${log_test} vehicle_rtcore_fw vehicle_rtcore_hal_host Threads::Threads)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${log_test}_files)
+    target_compile_definitions(${log_test} PRIVATE RIDE_LOG_DIR="${CMAKE_CURRENT_BINARY_DIR}/${log_test}_files")
+endforeach()
+set_tests_properties(test_log_stress PROPERTIES TIMEOUT 60)
+# The independent reader decodes what the C writer left (tools/ride_log_dump.py).
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME ride_log_dump COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ride_log_dump.py
+    --summary --expect-clean ${CMAKE_CURRENT_BINARY_DIR}/test_derived_log_files/ride_00001.rlg)
+set_tests_properties(test_derived_log PROPERTIES FIXTURES_SETUP ride_log_file)
+set_tests_properties(ride_log_dump PROPERTIES FIXTURES_REQUIRED ride_log_file)
 # The DID hand-over comms task -> derived task (D-070): two threads on the real service.
 vehicle_host_test(test_derived_inputs_stress vehicle_rtcore_fw vehicle_rtcore_hal_host Threads::Threads)
 set_tests_properties(test_derived_inputs_stress PROPERTIES TIMEOUT 60)

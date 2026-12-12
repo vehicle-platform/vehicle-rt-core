@@ -22,6 +22,7 @@ Derived signals of D-070 (catalog section 5), computed on rt-core. **Part 1 and 
 | `derived_windows_internal.h` | Private interface of the three `derived_windows*.c` units; only `features/derived` may include it. |
 | `derived_gear.{h,c}` | Gear estimate from the measured ratio, pure and private to this feature for now; it moves to `services/` when a second feature needs a gear (architecture-guard). |
 | `derived.{h,c}` | Glue of the derived task: reads `services/derived_inputs`, maps it to the core's inputs, steps the core, `derived_get(sig, &out)`. |
+| `derived_log.{h,c}` | What the task writes to the ride log (D-154): each new DID sample, each VALID class-A evaluation, each status change, epoch changes, and the class-B summaries at a ride close or at key-off. The one producer of `services/log`. |
 | `../../services/derived_inputs.{h,c}` | The comms task to derived task hand-over (below). |
 | `../../services/tester_quality.{h,c}` | The tester's data-quality state for `data_quality_mask` (D-104, section below); single writer = the UDS client glue. |
 

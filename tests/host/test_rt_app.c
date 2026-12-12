@@ -17,6 +17,7 @@
 #include "platform.h"
 #include "services/alive.h"
 #include "services/derived_inputs.h"
+#include "services/log.h"
 #include "services/wdg_sup.h"
 #include "services/timebase.h"
 
@@ -299,6 +300,26 @@ static void test_a_derived_task_that_never_runs_disturbs_nothing(void)
     TEST_ASSERT_FALSE(derived_inputs_producer_fault());
 }
 
+/* D-138 item 2, D-154: the key-off sequence closes the ride log, a real key cycle opens a new session. */
+static void test_REQ_LOG_CLOSE_the_key_off_closes_the_log_and_a_key_cycle_reopens_it(void)
+{
+    static log_slot_t ring[2];
+    TEST_ASSERT_TRUE(rt_app_boot(true));
+    TEST_ASSERT_TRUE(log_init(ring, 2u, "test"));
+    power_io_host_set_kl15(HAL_KL15_ON);
+    (void)run(1000u, true, true);
+    TEST_ASSERT_EQUAL_INT(LOG_OPEN, log_producer_step(timebase_now_ms()));
+    power_io_host_set_kl15(HAL_KL15_OFF);
+    const seen_t off = run(1000u, true, true);
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, off.shutdown_active);
+    TEST_ASSERT_EQUAL_INT(LOG_CLOSING, log_producer_step(timebase_now_ms()));
+    log_producer_finish();
+    power_io_host_set_kl15(HAL_KL15_ON);
+    (void)run(1000u, true, true);
+    TEST_ASSERT_EQUAL_INT(LOG_OPEN, log_producer_step(timebase_now_ms()));
+    (void)log_init(NULL, 0u, NULL); /* off again for the other tests */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -306,6 +327,7 @@ int main(void)
     RUN_TEST(test_the_tester_talks_on_the_vehicle_bus_when_not_inhibited);
     RUN_TEST(test_REQ_RESET_LOOP_LATCH_tester_stays_off_while_the_latch_holds);
     RUN_TEST(test_the_keyoff_glue_steps_every_100_ms_not_every_pass);
+    RUN_TEST(test_REQ_LOG_CLOSE_the_key_off_closes_the_log_and_a_key_cycle_reopens_it);
     RUN_TEST(test_the_alive_counters_move_and_the_supervision_reads_alive);
     RUN_TEST(test_a_stalled_ekf_task_withholds_the_refresh);
     RUN_TEST(test_a_stalled_comms_task_withholds_the_refresh);

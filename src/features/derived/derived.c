@@ -1,5 +1,7 @@
 #include "features/derived/derived.h"
 
+#include "features/derived/derived_log.h"
+
 #include "services/derived_inputs.h"
 #include "services/ride_records.h"
 #include "services/tester_quality.h"
@@ -68,6 +70,7 @@ void derived_init(void)
     for (uint32_t i = 0u; i < VEHICLE_CL250_DID_COUNT; i++) {
         latest.did_quality[i] = (uint8_t)TESTER_QUALITY_OK;
     }
+    derived_log_init();
     published_closed = 0u; /* the boot records (no ride) come from ride_records_init() */
 }
 
@@ -106,6 +109,7 @@ void derived_step(uint32_t now_ms)
         const bool closed = derived_core_ride_closed(&core, &counter);
         (void)ride_records_publish(closed_ride_value, closed, counter); /* the one producer call site */
     }
+    derived_log_step(&core, &latest, now_ms);
 }
 
 // cppcheck-suppress misra-c2012-8.7 ; DEV-002: called by the derived task (future logger) and the tests
