@@ -84,6 +84,7 @@ vehicle_host_test(test_lean_core)
 vehicle_host_test(test_imu_core)
 vehicle_host_test(test_lean_tx_core)
 vehicle_host_test(test_lean_health_core vehicle_rtcore_fw)
+vehicle_host_test(test_reset_status vehicle_rtcore_fw)
 vehicle_host_test(test_lean vehicle_rtcore_fw vehicle_rtcore_hal_host)
 vehicle_host_test(test_comms_lean vehicle_rtcore_fw vehicle_rtcore_sim vehicle_rtcore_hal_host)
 

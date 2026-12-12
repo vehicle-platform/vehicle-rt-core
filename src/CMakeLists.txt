@@ -77,6 +77,7 @@ add_library(vehicle_rtcore_fw STATIC
     services/wdg_sup.c
     services/imu.c
     services/lean_health.c
+    services/reset_status.c
     services/derived_inputs.c
     services/ride_records.c
     services/tester_epoch.c

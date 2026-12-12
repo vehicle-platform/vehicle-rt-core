@@ -128,6 +128,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/services/snapshot.c
     ../src/services/imu.c
     ../src/services/lean_health.c
+    ../src/services/reset_status.c
     ../src/services/derived_inputs.c
     ../src/services/ride_records.c
     ../src/services/tester_epoch.c

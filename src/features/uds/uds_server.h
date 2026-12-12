@@ -26,6 +26,7 @@
  *   0xFD03 lean health  services/lean_health (the comms task's copy of the EKF's last
  *                       lean record plus comms-side flags; the server never reads the
  *                       lean snapshot, D-067)
+ *   0xFD04 reset status services/reset_status (written once at boot, D-155)
  *   0xFD1x samples      services/vehicle_signals, never features/
  *   DTCs, 0x14          services/diag; a clear resets DTC records only
  *

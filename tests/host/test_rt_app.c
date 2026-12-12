@@ -15,9 +15,11 @@
 #include "hal/host/power_io_host.h"
 #include "hal/host/vbus.h"
 #include "platform.h"
+#include "platform_uds.h"
 #include "services/alive.h"
 #include "services/derived_inputs.h"
 #include "services/log.h"
+#include "services/reset_status.h"
 #include "services/wdg_sup.h"
 #include "services/timebase.h"
 
@@ -147,6 +149,19 @@ static void test_REQ_RESET_LOOP_LATCH_tester_stays_off_while_the_latch_holds(voi
     /* KL15 unknown for 65 s with the tester closed: the ECU is not provably silent, so the 60 s
      * software bound never counts and no sequence starts (safety review MAJOR-1). */
     TEST_ASSERT_EQUAL_UINT32(0u, s.shutdown_active);
+}
+
+/* DID 0xFD04: the image writes the reset record before rt_app_boot(), which must not clear it. */
+static void test_the_boot_keeps_the_reset_record(void)
+{
+    const reset_status_t status = {RESET_CAUSE_IWDG, RESET_FAULT_NONE, 3u, true, true};
+    uint8_t rec[PLATFORM_UDS_DID_RESET_STATUS_LENGTH] = {0u};
+    reset_status_set(&status);
+    TEST_ASSERT_TRUE(rt_app_boot(true));
+    TEST_ASSERT_TRUE(reset_status_read(rec, (uint16_t)sizeof rec));
+    TEST_ASSERT_BITS_HIGH(PLATFORM_UDS_RESET_STATUS_RECORD_VALID_MASK,
+                          rec[PLATFORM_UDS_RESET_STATUS_RECORD_VALID_BYTE]);
+    reset_status_init();
 }
 
 static void test_the_keyoff_glue_steps_every_100_ms_not_every_pass(void)
@@ -326,6 +341,7 @@ int main(void)
     RUN_TEST(test_boot_opens_everything_and_the_tester);
     RUN_TEST(test_the_tester_talks_on_the_vehicle_bus_when_not_inhibited);
     RUN_TEST(test_REQ_RESET_LOOP_LATCH_tester_stays_off_while_the_latch_holds);
+    RUN_TEST(test_the_boot_keeps_the_reset_record);
     RUN_TEST(test_the_keyoff_glue_steps_every_100_ms_not_every_pass);
     RUN_TEST(test_REQ_LOG_CLOSE_the_key_off_closes_the_log_and_a_key_cycle_reopens_it);
     RUN_TEST(test_the_alive_counters_move_and_the_supervision_reads_alive);

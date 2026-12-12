@@ -5,6 +5,7 @@
 #include "services/can_sm.h"
 #include "services/diag.h"
 #include "services/lean_health.h"
+#include "services/reset_status.h"
 #include "services/ride_records.h"
 #include "services/timebase.h"
 #include "services/vehicle_signals.h"
@@ -267,6 +268,9 @@ static uds_server_data_t provider_read_did(const void* ctx, uint32_t idx, uint8_
     case PLATFORM_UDS_IDX_LEAN_HEALTH:
         /* refuses a length that differs from gen/ rather than guess */
         st = lean_health_read(now, out, len) ? UDS_SERVER_DATA_OK : UDS_SERVER_DATA_FAIL;
+        break;
+    case PLATFORM_UDS_IDX_RESET_STATUS:
+        st = reset_status_read(out, len) ? UDS_SERVER_DATA_OK : UDS_SERVER_DATA_FAIL;
         break;
     case PLATFORM_UDS_IDX_RIDE_USAGE:
     case PLATFORM_UDS_IDX_RIDE_FUELING:
