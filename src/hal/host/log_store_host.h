@@ -18,6 +18,8 @@ void log_store_host_use(const char* dir);
 /* The next n opens / writes fail. */
 void log_store_host_fail_opens(uint32_t n);
 void log_store_host_fail_writes(uint32_t n);
+/* A file is full after n blocks (0: never). */
+void log_store_host_max_blocks(uint32_t n);
 /* Open sessions right now (0 or 1). */
 uint32_t log_store_host_open_count(void);
 

@@ -259,6 +259,9 @@ static bool ensure_file(const log_slot_t* s, uint32_t now_ms)
     if (stats.file_open && (file_ordinal != s->ordinal)) {
         close_file(); /* the previous session ended without its last block being written */
     }
+    if (stats.file_open && hal_log_store_full()) {
+        close_file(); /* the ride goes on in the next file, without a lost block */
+    }
     if (backing_off && timebase_expired(now_ms, backoff_since_ms, LOG_RETRY_MS)) {
         backing_off = false;
     }

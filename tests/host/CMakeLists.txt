@@ -114,6 +114,15 @@ add_test(NAME ride_log_dump COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/
     --summary --expect-clean ${CMAKE_CURRENT_BINARY_DIR}/test_derived_log_files/ride_00001.rlg)
 set_tests_properties(test_derived_log PROPERTIES FIXTURES_SETUP ride_log_file)
 set_tests_properties(ride_log_dump PROPERTIES FIXTURES_REQUIRED ride_log_file)
+# The card port (FatFs) on a RAM disk with power cuts, and the reader on a file without a close.
+vehicle_host_test(test_log_store_fatfs vehicle_rtcore_log_card)
+target_sources(test_log_store_fatfs PRIVATE ram_sd.c)
+target_compile_definitions(test_log_store_fatfs PRIVATE CARD_CUT_FILE="${CMAKE_CURRENT_BINARY_DIR}/card_cut.rlg")
+set_tests_properties(test_log_store_fatfs PROPERTIES TIMEOUT 300 FIXTURES_SETUP card_cut_file)
+add_test(NAME ride_log_dump_cut COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ride_log_dump.py
+    --summary ${CMAKE_CURRENT_BINARY_DIR}/card_cut.rlg)
+set_tests_properties(ride_log_dump_cut PROPERTIES FIXTURES_REQUIRED card_cut_file
+    PASS_REGULAR_EXPRESSION "^4 blocks, 0 bad, 0 B cut, dropped 0, closed False")
 # The DID hand-over comms task -> derived task (D-070): two threads on the real service.
 vehicle_host_test(test_derived_inputs_stress vehicle_rtcore_fw vehicle_rtcore_hal_host Threads::Threads)
 set_tests_properties(test_derived_inputs_stress PROPERTIES TIMEOUT 60)

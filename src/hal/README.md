@@ -9,7 +9,8 @@ HAL-free interfaces that the layers above use, plus one implementation per platf
 | `hal_time.h` | Monotonic millisecond counter (wraps after ~49.7 days). Task-safe: one 32-bit read, no state written by callers (D-065, E-17), so the comms and EKF tasks share it. The H7 port static-asserts its source: with the FreeRTOS tick, `configTICK_RATE_HZ == 1000` and a 32-bit `TickType_t` (safety-reviewer NIT-3). |
 | `hal_atomic.h` | 32-bit atomic load (acquire), store (release) and exchange (acquire + release) for data shared between tasks of different priority (D-065 item 2): `services/snapshot` and `services/alive` only. No lock, no wait on another task. |
 | `power_io.h` | The key-off power pins (D-138): `hal_power_kl15()` (OFF / ON / UNKNOWN until the sense is usable) and `hal_power_set_hold()`. PROVISIONAL pins PF2 `KL15_SENSE` and PF3 `HOLD` (pin plan v0.3). Consumer: `services/power_io` only (CI). H7 port requirements: HOLD is driven high before anything else in the reset handler (during a reset the pin is high-Z, so the switch input needs an external pull to the asserted level); KL15 is conditioned and debounced in hardware, and until the pins exist in the `.ioc` the port returns `HAL_KL15_UNKNOWN`. Host fake: `hal/host/power_io_host`. |
-| `log_store.h` | The block store of the ride log (D-154): open a session file, append one 4096-byte block, close. Every call may block for as long as the card does; only `services/log` calls it, from the log task. |
+| `log_store.h` | The block store of the ride log (D-154): open a session file, append one 4096-byte block, close. Every call may block for as long as the card does; only `services/log` calls it, from the log task. Ports: `hal/fatfs` (card), `hal/host/log_store_host` (plain files). |
+| `sd_block.h` | The microSD card as 512-byte sectors, for `hal/fatfs` only (CI). H7 driver open, see below. |
 | `imu.h` | The IMU gyro FIFO (D-065 item 2, PR 3a): raw body-axis samples in order (`hal_imu_pop()`: OK / EMPTY / OVERRUN / ERR), the running scale and ODR (`hal_imu_get_config()`), `hal_imu_flush()`. Consumer: `services/imu.c` only (CI), in the EKF task. Requirements for the port below. |
 
 ## Implementations
@@ -49,16 +50,26 @@ What `hal/stm32/imu_*.c` must provide. `services/imu` (host-tested on `hal/host/
 - The init read-back covers the FIFO watermark register too (MINOR-C on the fixes): `services/imu`'s EXCESS check catches only batches longer than half a period, so the 2 ms latency is the real control.
 - HIL: `lean_imu_gap` (D-065 README), an ODR/overrun check, `imu_watermark_latency` (data-ready GPIO vs pop time, ≤ 2 ms), `imu_overrun_burst` (EKF task blocked 100 ms), `imu_spi_fault` (CS/MISO pulled: INVALID, then recovery), and the engine-off standstill FROZEN rate on the real part.
 
+## Card port of the log store (D-154 item 5)
+
+`hal/fatfs/` implements `log_store.h` on FatFs R0.12c (`third_party/fatfs`, unmodified) over the small block device `sd_block.h`. It is portable; only `sd_block.h` is board-specific. Built and tested on the host, not yet part of the H743 image.
+
+- **File:** `R0000001.RLG` and up in the root directory, 100 MiB, one contiguous area, one more than the highest number on the card. A fuller card gets 25 MiB, then 6.25 MiB and 1.6 MiB; below that it counts as full. A longer ride goes on in the next file without a lost block (`hal_log_store_full()`).
+- **During the ride** only the file's own sectors are written. The FAT, the directory and FSINFO are written at the open and at the close.
+- **End mark:** the first sector behind the last block is zero, written before the block in front of it. A file that was never closed keeps its full size, and old blocks of a deleted file can lie behind the data; the mark tells a reader where to stop.
+- **After a failed write** nothing more goes to the card before the next open: it may be another card.
+- **Power cuts:** `tests/host/test_log_store_fatfs.c` cuts the power at every sector write of a session once and at 200 random ones, with a torn sector and any subset of the running write. Earlier rides stay intact, no two files share a cluster, every acknowledged block is readable, at most one bad block follows, and the card takes the next ride. A torn FAT entry would stop every later allocation; up to 4 such FAT sectors are skipped. Lost clusters can remain (a PC's file system check frees them). Not covered: a card that damages sectors it was not writing.
+
 ## H7 log store requirements (D-154, SDMMC1 port open)
 
-What the SDMMC1 port of `log_store.h`, and the task that uses it, must provide. Until then `cubemx/User/log_store_unbound.c` refuses every open and the image never calls `log_init()`, so the log is off.
+What the SDMMC1 port of `sd_block.h`, and the task that uses the log store, must provide. Until then `cubemx/User/log_store_unbound.c` refuses every open and the image never calls `log_init()`, so the log is off.
 
 - **Task:** one log task (`log_writer_step()` until it returns false, then sleep about 20 ms), below `derivedTask`, not supervised, and left out after an unplanned reset like `derivedTask` (D-155). Its create call also runs `log_init()`, before the scheduler.
 - **Memory:** the `log_slot_t` ring goes to AXI SRAM (`User/axi_sram.ld`): the SDMMC1 internal DMA cannot reach DTCM (RM0433). Align the ring to `LOG_SLOT_ALIGN` (32 bytes, a cache line): every block then starts on a line and fills whole lines. Once the D-cache is on, clean it before the write. 16 slots (64 KiB) cover more than 2 s of a stalled card at the estimated worst-case rate (about 3 blocks/s, to be measured).
-- **File:** FAT32, one contiguous preallocated file per session (D-154 item 5); `hal_log_store_open()` returns a session number no file on the card has.
-- **Durability:** `hal_log_store_write()` returns true only when the card has left its busy state after the write.
-- **Bounds:** every wait on the card has a timeout; a removed card is an error, never an endless loop. No heap (FatFs `FF_USE_LFN` 0 or 1, never 3).
-- **Bench:** write latency (mean, maximum) of the real card, a card pulled during a ride, and a power cut at random points: every file opens and `tools/ride_log_dump.py` reports at most one bad block.
+- **Buffers:** FatFs reads and writes its one-sector window inside the `FATFS` object, which is not cache-line aligned and may lie in DTCM: copy such a sector through an aligned buffer in AXI SRAM. A ring slot goes to the card directly.
+- **Durability:** `hal_sd_write()` returns true only when the card has left its busy state after the write.
+- **Bounds:** every wait on the card has a timeout; a removed card is an error, never an endless loop. `HAL_SD_Init()` waits with a 49-day timeout at its end, and the generated `MX_SDMMC1_SD_Init()` calls `Error_Handler()` without a card: neither can be used as it is.
+- **Bench:** write latency (mean, maximum) of the real card, the time of an open on a used 32 GB card (the search for free space reads the FAT from its start; the ring covers a few seconds), a card pulled during a ride, and a power cut at random points: every file opens and `tools/ride_log_dump.py` reports at most one bad block.
 
 ## H7 FDCAN port requirements (Ç1, ISSUES D-2)
 

@@ -9,6 +9,8 @@ static const char* store_dir;
 static FILE* file;
 static uint32_t fail_opens;
 static uint32_t fail_writes;
+static uint32_t max_blocks; /* 0: no limit */
+static uint32_t written_blocks;
 
 void log_store_host_use(const char* dir)
 {
@@ -16,6 +18,12 @@ void log_store_host_use(const char* dir)
     store_dir = dir;
     fail_opens = 0u;
     fail_writes = 0u;
+    max_blocks = 0u;
+}
+
+void log_store_host_max_blocks(uint32_t n)
+{
+    max_blocks = n;
 }
 
 void log_store_host_fail_opens(uint32_t n)
@@ -51,6 +59,7 @@ bool hal_log_store_open(uint32_t* session)
         file = fopen(path, "wbx"); /* exclusive: the first free number */
         if (file != NULL) {
             *session = n;
+            written_blocks = 0u;
             return true;
         }
     }
@@ -63,7 +72,16 @@ bool hal_log_store_write(const uint8_t* block, uint32_t len)
         fail_writes--;
         return false;
     }
-    return (file != NULL) && (fwrite(block, 1u, len, file) == len) && (fflush(file) == 0);
+    const bool ok = (file != NULL) && (fwrite(block, 1u, len, file) == len) && (fflush(file) == 0);
+    if (ok) {
+        written_blocks++;
+    }
+    return ok;
+}
+
+bool hal_log_store_full(void)
+{
+    return (file != NULL) && (max_blocks != 0u) && (written_blocks >= max_blocks);
 }
 
 void hal_log_store_close(void)

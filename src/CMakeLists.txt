@@ -117,6 +117,22 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(vehicle_rtcore_hal_host PRIVATE _POSIX_C_SOURCE=200809L)
     target_compile_options(vehicle_rtcore_hal_host PRIVATE ${VEHICLE_WARNINGS})
 
+    # The card port of hal/log_store.h on the vendored FatFs, for the host tests (they give it a RAM
+    # disk, and the formatter that the image does not have). Never linked with log_store_host.
+    # FatFs finds our ffconf.h through the include path; its own code is built without our warnings.
+    add_library(vehicle_rtcore_log_card STATIC
+        hal/fatfs/log_store_fatfs.c
+        hal/fatfs/diskio_sd.c
+        ${PROJECT_SOURCE_DIR}/third_party/fatfs/ff.c
+    )
+    target_include_directories(vehicle_rtcore_log_card PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(vehicle_rtcore_log_card SYSTEM PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/hal/fatfs ${PROJECT_SOURCE_DIR}/third_party/fatfs)
+    target_compile_definitions(vehicle_rtcore_log_card PUBLIC RTCORE_FATFS_MKFS)
+    set_source_files_properties(hal/fatfs/log_store_fatfs.c hal/fatfs/diskio_sd.c
+        PROPERTIES COMPILE_OPTIONS "${VEHICLE_WARNINGS}")
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/third_party/fatfs/ff.c PROPERTIES COMPILE_OPTIONS "-w")
+
     add_library(vehicle_rtcore_sim STATIC
         app/host/sim_ecu.c
         app/host/sim_tester.c

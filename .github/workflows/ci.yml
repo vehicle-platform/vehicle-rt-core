@@ -135,8 +135,14 @@ jobs:
           # The ride log (D-154) blocks on the card in one place: services/log.c is the only caller of
           # the store. It has one producer (the ring is single-producer): features/derived/derived_log.c.
           if grep -rnE --include='*.c' --include='*.h' 'hal_log_store_(open|write|close)[[:space:]]*\(' src cubemx/User \
-              | grep -vE '^(src/services/log\.c|src/hal/(log_store\.h|host/log_store_host\.c)|cubemx/User/log_store_[a-z0-9]+\.c):'; then
+              | grep -vE '^(src/services/log\.c|src/hal/(log_store\.h|host/log_store_host\.c|fatfs/log_store_fatfs\.c)|cubemx/User/log_store_[a-z0-9]+\.c):'; then
             echo "::error::hal/log_store.h is for services/log.c only"
+            exit 1
+          fi
+          # The card has one user: FatFs, through the card port of the log store.
+          if grep -rnE '#include[[:space:]]+"(hal/sd_block\.h|ff\.h|diskio\.h)"' src cubemx/User \
+              | grep -vE '^(src/hal/fatfs/|cubemx/User/sd_block_[a-z0-9]+\.c:)'; then
+            echo "::error::hal/sd_block.h and FatFs are for src/hal/fatfs only"
             exit 1
           fi
           if grep -rnE --include='*.c' --include='*.h' 'log_(put_(did|derived|ride|epoch)|producer_(step|finish))[[:space:]]*\(' src cubemx/User \
@@ -321,10 +327,16 @@ jobs:
             exit 1
           fi
 
+      # Third-party code is taken over unmodified (third_party/fatfs/README.md).
+      - name: Vendored FatFs is unmodified
+        working-directory: third_party/fatfs
+        run: sha256sum --check SHA256SUMS
+
       - name: Static analysis (cppcheck, blocking)
         run: |
           cppcheck --std=c11 --enable=warning,performance,portability \
             --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem \
+            '--suppress=*:third_party/*' -I src/hal/fatfs -I third_party/fatfs \
             -I src -I external/vehicle-defs/gen/c/rt_core src
 
       # Blocking: cppcheck style + the MISRA C:2012 addon (rule numbers without rule
@@ -346,6 +358,7 @@ jobs:
           cppcheck --std=c11 --enable=style --addon=misra --inline-suppr \
             --error-exitcode=1 --suppressions-list=misra/suppressions.txt \
             --suppress=missingIncludeSystem '--suppress=*:*external/*' -i src/hal/host -i src/app/host \
+            '--suppress=*:third_party/*' -I src/hal/fatfs -I third_party/fatfs \
             -I src -I external/vehicle-defs/gen/c/rt_core src
           # The non-generated CubeMX-side code (T77). The generated HAL/CMSIS/FreeRTOS headers
           # are only parsed (findings inside them are not ours).
