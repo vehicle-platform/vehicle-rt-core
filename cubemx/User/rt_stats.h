@@ -23,6 +23,7 @@ extern "C" {
 typedef enum {
     RT_PROBE_EKF = 0, /* budget WCET_BUDGET_EKF_US (services/wcet_budgets.h) */
     RT_PROBE_COMMS,   /* budget WCET_BUDGET_COMMS_US */
+    RT_PROBE_DERIVED, /* first dispatch to end, preemption included; limit WCET_BUDGET_DERIVED_US */
     RT_PROBE_COUNT
 } rt_probe_id_t;
 
@@ -34,6 +35,7 @@ typedef struct {
 
 typedef struct {
     uint32_t core_clock_hz;
+    uint32_t reset_loop_count; /* boot_reset_loop_count(); above 0 the derived task was not created */
     uint32_t total_run_time;   /* same units as run_time */
     uint32_t task_count;
     bool task_overflow;        /* more tasks than RT_STATS_MAX_TASKS: task[] is empty */
@@ -57,7 +59,8 @@ uint32_t rt_stats_runtime_counter(void);
 void rt_stats_begin(rt_probe_id_t id);
 bool rt_stats_end(rt_probe_id_t id);
 
-/* Refreshes and returns the one static debug snapshot (task context, not reentrant). No heap. */
+/* Refreshes and returns the one static debug snapshot (task context, not reentrant). No heap. A caller
+ * above the derived task can copy RT_PROBE_DERIVED half updated: settle that before a DID reads it. */
 const rt_stats_snapshot_t *rt_stats_collect(void);
 
 #ifdef __cplusplus

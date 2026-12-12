@@ -8,6 +8,7 @@
 #include "app/rt_app.h"
 #include "app/host/sim_ecu.h"
 #include "keyoff_peer.h"
+#include "features/derived/derived.h"
 #include "hal/host/can_port_host.h"
 #include "hal/host/hal_time_host.h"
 #include "hal/host/imu_host.h"
@@ -15,6 +16,7 @@
 #include "hal/host/vbus.h"
 #include "platform.h"
 #include "services/alive.h"
+#include "services/derived_inputs.h"
 #include "services/wdg_sup.h"
 #include "services/timebase.h"
 
@@ -229,6 +231,74 @@ static void test_a_missing_imu_does_not_stall_the_ekf_task(void)
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(before + 40u, alive_count(rt_app_ekf_alive()));
 }
 
+static uint32_t valid_derived_signals(void)
+{
+    uint32_t n = 0u;
+    for (uint32_t i = 0u; i < VEHICLE_CL250_DERIVED_COUNT; i++) {
+        derived_out_t o;
+        if (derived_get(i, &o) && (o.status == DERIVED_VALID)) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static void test_the_boot_opens_the_derived_hand_over(void)
+{
+    /* The H7 derived task (rt_tasks.c): derived_init() at boot, derived_step() every 10 ms. The
+     * boot must have initialised the hand-over, or every comms pass only counts a skip. */
+    TEST_ASSERT_TRUE(rt_app_boot(false));
+    const uint32_t skipped = derived_inputs_skipped_count();
+    derived_init();
+    TEST_ASSERT_EQUAL_UINT32(0u, valid_derived_signals());
+    for (uint32_t t = 0u; t < 5000u; t += 10u) {
+        (void)run(10u, true, true);
+        derived_step(timebase_now_ms());
+    }
+    TEST_ASSERT_EQUAL_UINT32(skipped, derived_inputs_skipped_count());
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, valid_derived_signals());
+}
+
+/* 5 s of passes with a derived step every 10 ms; preempted: the step's time was read before the
+ * 10 passes ran, as when the comms task preempts derivedTask between its clock read and its
+ * snapshot read (the samples are then stamped after the step's own "now"). */
+static uint32_t valid_after_5_s(bool preempted)
+{
+    TEST_ASSERT_TRUE(rt_app_boot(false));
+    derived_init();
+    for (uint32_t t = 0u; t < 5000u; t += 10u) {
+        const uint32_t before = timebase_now_ms();
+        (void)run(10u, true, true);
+        derived_step(preempted ? before : timebase_now_ms());
+    }
+    return valid_derived_signals();
+}
+
+static void test_samples_newer_than_the_derived_step_are_not_stale(void)
+{
+    const uint32_t in_order = valid_after_5_s(false);
+    tearDown(); /* a fresh clock, buses and ECU for the second run */
+    setUp();
+    TEST_ASSERT_GREATER_THAN_UINT32(0u, in_order);
+    TEST_ASSERT_EQUAL_UINT32(in_order, valid_after_5_s(true));
+}
+
+static void test_a_derived_task_that_never_runs_disturbs_nothing(void)
+{
+    /* QM (D-070 item 5): the task is not supervised and nothing waits for it. Without one
+     * derived_step() the safety-frame work and the supervision are unchanged. */
+    TEST_ASSERT_TRUE(rt_app_boot(false));
+    wdg_sup_t sup;
+    wdg_sup_init(&sup, 2u);
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, rt_app_ekf_alive(), RT_APP_EKF_WDG_WINDOW_MS));
+    TEST_ASSERT_TRUE(wdg_sup_register(&sup, rt_app_comms_alive(), RT_APP_COMMS_WDG_WINDOW_MS));
+    wdg_sup_close(&sup);
+    const seen_t s = run(2000u, true, true);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(19u, s.heartbeats);
+    TEST_ASSERT_TRUE(wdg_sup_all_alive(&sup, timebase_now_ms()));
+    TEST_ASSERT_FALSE(derived_inputs_producer_fault());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -240,5 +310,8 @@ int main(void)
     RUN_TEST(test_a_stalled_ekf_task_withholds_the_refresh);
     RUN_TEST(test_a_stalled_comms_task_withholds_the_refresh);
     RUN_TEST(test_a_missing_imu_does_not_stall_the_ekf_task);
+    RUN_TEST(test_the_boot_opens_the_derived_hand_over);
+    RUN_TEST(test_samples_newer_than_the_derived_step_are_not_stale);
+    RUN_TEST(test_a_derived_task_that_never_runs_disturbs_nothing);
     return UNITY_END();
 }

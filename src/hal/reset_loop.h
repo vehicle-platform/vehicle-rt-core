@@ -69,6 +69,17 @@ static inline bool reset_loop_latched(uint32_t count)
     return count >= RESET_LOOP_LATCH_COUNT;
 }
 
+/*
+ * False for a boot that follows an unplanned reset: the image then leaves out its QM tasks for the
+ * whole boot. The resetting task is not known (Error_Handler and the IWDG leave no record of it), so
+ * a recurring fault in QM code costs one reset of the safety-frame path, not a loop. Cost: one
+ * unplanned reset of any cause ends the QM functions until the next external reset (PROVISIONAL).
+ */
+static inline bool reset_loop_qm_allowed(uint32_t count)
+{
+    return count == 0u;
+}
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,6 +1,6 @@
 /**
  * @file rt_tasks.c
- * @brief The comms task and the EKF task of the H743 image (T13c slice 1), see rt_tasks.h.
+ * @brief The comms, EKF and derived-signal tasks of the H743 image (T13c), see rt_tasks.h.
  *
  * Priorities (cornering README, task priority table): FDCAN/IMU ISRs, then the EKF task (20 ms,
  * the highest task priority), then the comms task (1 ms), then the default task (the watchdog
@@ -8,18 +8,33 @@
  * monopolises the CPU starves the refresh and ends in the IWDG1 reset, the same outcome as a
  * stalled counter.
  *
+ * The derived-signal task (D-070, 10 ms) is QM information and runs BELOW the supervisor on
+ * purpose: it reads and writes only through services/snapshot (no lock, no wait), so a late, slow
+ * or endless derived step takes CPU time only from the idle task and the timer service task (no
+ * software timer exists; none may ever carry supervised work). It is therefore not supervised:
+ * the IWDG1 must not reset the safety-frame path because a QM computation stalled. A stall shows
+ * in its probe count (rt_stats) and as ride records that stop changing. What separation by
+ * priority does NOT cover (one core, no MPU task isolation): a fault or a stack overflow in this
+ * task resets the node like one in any other task; the safety MCU then falls back to its own IMU
+ * (D-042, D-118). So a boot that follows an unplanned reset does not create this task at all
+ * (reset_loop_qm_allowed()): a recurring fault in it costs one reset, not a loop. Its stack and data
+ * sit in AXI SRAM, away from the safety tasks (User/axi_sram.ld).
+ *
  * Each step is bracketed by the DWT probe of its task (rt_stats, budgets in
  * services/wcet_budgets.h). The periods use osDelayUntil on the kernel tick; a task that overran
  * its period resynchronises to the current tick instead of running a burst of catch-up passes.
- * Every static object lives in .bss (DTCM): no allocation at run time (invariant 5).
+ * Every other static object lives in .bss (DTCM): no allocation at run time (invariant 5).
  */
 #include "rt_tasks.h"
 
 #include "app/rt_app.h"
+#include "axi_sram.h"
 #include "boot_checks.h"
 #include "can_port_fdcan.h"
 #include "FreeRTOS.h"
 #include "cmsis_os2.h"
+#include "features/derived/derived.h"
+#include "hal/reset_loop.h"
 #include "main.h"
 #include "platform.h"
 #include "rt_stats.h"
@@ -29,21 +44,29 @@
  * high-water marks (rt_stats_collect) and the sizes are trimmed by a recorded change. */
 #define EKF_TASK_STACK_WORDS 768u
 #define COMMS_TASK_STACK_WORDS 2048u
+#define DERIVED_TASK_STACK_WORDS 1024u
 /* The vehicle port refuses every write until the tester slice (can_port_fdcan.c, D-021, D-037). */
 #define RT_TASKS_VEHICLE_TX_CAPABLE 0
 #define EKF_PERIOD_TICKS PLATFORM_EKF_LEAN_CYCLE_TIME_MS
 #define COMMS_PERIOD_TICKS RT_APP_COMMS_PERIOD_MS
+/* PROVISIONAL: the fastest derived grid is the 110 ms speed poll (gen/ period_ms), so a step every
+ * 10 ms evaluates a tick at most 10 ms late and never skips one. */
+#define DERIVED_PERIOD_TICKS 10u
 
 _Static_assert(WATCHDOG_EXPECTED_TASKS == RT_TASKS_SUPERVISED, "supervised task count mismatch");
+extern osThreadId_t defaultTaskHandle; /* the watchdog supervisor, Src/main.c */
 extern FDCAN_HandleTypeDef hfdcan1;
 extern FDCAN_HandleTypeDef hfdcan2;
 
 static osThreadId_t ekf_handle;
 static osThreadId_t comms_handle;
+static osThreadId_t derived_handle;
 static uint32_t ekf_stack[EKF_TASK_STACK_WORDS];
 static uint32_t comms_stack[COMMS_TASK_STACK_WORDS];
+RTCORE_AXI_STACK static uint32_t derived_stack[DERIVED_TASK_STACK_WORDS];
 static StaticTask_t ekf_tcb;
 static StaticTask_t comms_tcb;
+static StaticTask_t derived_tcb;
 
 static void sleep_until_next(uint32_t *next_tick, uint32_t period)
 {
@@ -77,6 +100,18 @@ static void comms_task(void *argument)
     }
 }
 
+static void derived_task(void *argument)
+{
+    (void)argument;
+    uint32_t next = osKernelGetTickCount();
+    for (;;) {
+        rt_stats_begin(RT_PROBE_DERIVED);
+        derived_step(osKernelGetTickCount()); /* the same 1 ms kernel time base as the sample stamps */
+        (void)rt_stats_end(RT_PROBE_DERIVED);
+        sleep_until_next(&next, DERIVED_PERIOD_TICKS);
+    }
+}
+
 static bool create_task(osThreadId_t *handle, osThreadFunc_t fn, const char *name, StaticTask_t *tcb,
                         uint32_t *stack, uint32_t stack_bytes, osPriority_t prio)
 {
@@ -90,6 +125,19 @@ static bool create_task(osThreadId_t *handle, osThreadFunc_t fn, const char *nam
     };
     *handle = osThreadNew(fn, NULL, &attr);
     return *handle != NULL;
+}
+
+/* The order the interference argument above rests on. The supervisor's priority comes from the .ioc,
+ * so a CubeMX regeneration could change it without touching this file. */
+static bool priorities_in_order(void)
+{
+    const osPriority_t supervisor = osThreadGetPriority(defaultTaskHandle);
+    const osPriority_t comms = osThreadGetPriority(comms_handle);
+    bool ok = (osThreadGetPriority(ekf_handle) > comms) && (comms > supervisor);
+    if (derived_handle != NULL) {
+        ok = ok && (supervisor > osThreadGetPriority(derived_handle));
+    }
+    return ok;
 }
 
 bool rt_tasks_create(void)
@@ -120,5 +168,12 @@ bool rt_tasks_create(void)
                            osPriorityHigh);
     ok = ok && create_task(&comms_handle, comms_task, "commsTask", &comms_tcb, comms_stack,
                            (uint32_t)sizeof(comms_stack), osPriorityAboveNormal);
-    return ok;
+    /* QM, below the supervisor (osPriorityNormal), deliberately not registered with the watchdog.
+     * Left out after an unplanned reset; the ride records then stay "no ride". */
+    derived_init();
+    if (reset_loop_qm_allowed(boot_reset_loop_count())) {
+        ok = ok && create_task(&derived_handle, derived_task, "derivedTask", &derived_tcb, derived_stack,
+                               (uint32_t)sizeof(derived_stack), osPriorityBelowNormal);
+    }
+    return ok && priorities_in_order();
 }

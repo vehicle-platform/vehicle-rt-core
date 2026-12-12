@@ -20,4 +20,11 @@
 #define WCET_BUDGET_COMMS_US 400u
 #define WCET_PERIOD_COMMS_US 1000u
 
+/* Derived-signal step (D-070), every 10 ms. The task is preempted by everything else, so its probe
+ * measures from its first dispatch to its end, preemption included: more than the execution time, but
+ * less than the response time (the wait before the first dispatch is missing). The limit is the
+ * period: a counted overrun is a missed period, but a missed period can go uncounted. */
+#define WCET_BUDGET_DERIVED_US 10000u
+#define WCET_PERIOD_DERIVED_US 10000u
+
 #endif /* SERVICES_WCET_BUDGETS_H */

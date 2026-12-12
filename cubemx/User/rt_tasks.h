@@ -1,6 +1,7 @@
 /*
- * The supervised FreeRTOS tasks of the H743 image (T13c slice 1): the comms task and the EKF
- * task, created statically (no heap) and registered with the watchdog supervision. Red-zone,
+ * The FreeRTOS tasks of the H743 image (T13c), created statically (no heap): the comms task and the
+ * EKF task, registered with the watchdog supervision, and the derived-signal task (slice 2), which is
+ * QM, runs below the supervisor and is deliberately not registered. Red-zone,
  * invariant-8 code (watchdog supervision, safety-frame path). The task bodies are the portable
  * steps of app/rt_app; this file only owns the RTOS objects, the periods and the WCET brackets.
  */
@@ -21,8 +22,9 @@ extern "C" {
 /* Boot, before osKernelStart(), after watchdog_init() and rt_stats_init(): boots app/rt_app
  * (the vehicle-bus tester stays closed while boot_reset_loop_latched()), creates the EKF task
  * (priority above the comms task) and the comms task with static control blocks and stacks, and
- * registers both alive counters. False when anything failed: the caller must fail closed
- * (Error_Handler). */
+ * registers both alive counters; then the derived task, unless this boot follows an unplanned reset
+ * (boot_reset_loop_count() above 0). Checks the priority order against the supervisor. False when
+ * anything failed: the caller must fail closed (Error_Handler). */
 bool rt_tasks_create(void);
 
 #ifdef __cplusplus
