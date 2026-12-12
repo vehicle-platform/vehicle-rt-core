@@ -13,6 +13,7 @@
 #include "services/can_if.h"
 #include "services/derived_inputs.h"
 #include "services/diag.h"
+#include "services/log.h"
 #include "services/ride_records.h"
 #include "services/timebase.h"
 #include "services/vehicle_signals.h"
@@ -115,6 +116,7 @@ void rt_app_comms_step(void)
     const uint32_t now = timebase_now_ms();
     if (!keyoff_started || timebase_expired(now, keyoff_last_ms, RT_APP_KEYOFF_PERIOD_MS)) {
         keyoff_glue_step(&keyoff);
+        log_request_close(keyoff_glue_close_logs(&keyoff)); /* one atomic store, never waits */
         keyoff_last_ms = now;
         keyoff_started = true;
     }

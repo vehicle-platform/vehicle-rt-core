@@ -132,6 +132,18 @@ jobs:
             echo "::error::hal/imu.h is for services/imu.c only"
             exit 1
           fi
+          # The ride log (D-154) blocks on the card in one place: services/log.c is the only caller of
+          # the store. It has one producer (the ring is single-producer): features/derived/derived_log.c.
+          if grep -rnE --include='*.c' --include='*.h' 'hal_log_store_(open|write|close)[[:space:]]*\(' src cubemx/User \
+              | grep -vE '^(src/services/log\.c|src/hal/(log_store\.h|host/log_store_host\.c)|cubemx/User/log_store_[a-z0-9]+\.c):'; then
+            echo "::error::hal/log_store.h is for services/log.c only"
+            exit 1
+          fi
+          if grep -rnE --include='*.c' --include='*.h' 'log_(put_(did|derived|ride|epoch)|producer_(step|finish))[[:space:]]*\(' src cubemx/User \
+              | grep -vE '^src/(services/log\.(c|h)|features/derived/derived_log\.c):'; then
+            echo "::error::services/log has one producer: src/features/derived/derived_log.c"
+            exit 1
+          fi
           # Structural QM separation (D-070 item 5): the derived signals are QM information. Only
           # features/derived itself, the host program and the H7 task file may include its headers (any
           # include form; services/derived_inputs.h and the generated table are not feature headers); the comms pass reaches the derived task through services/derived_inputs, and

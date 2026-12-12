@@ -99,6 +99,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/hal_time_m7.c
     User/imu_unbound.c
     User/power_io_unbound.c
+    User/log_store_unbound.c
     ../src/app/comms.c
     ../src/app/rt_app.c
     ../src/features/uds/isotp_core.c
@@ -115,6 +116,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/services/imu_core.c
     ../src/services/lean_health_core.c
     ../src/services/ride_records_core.c
+    ../src/services/log_block.c
     ../src/features/cornering/lean_core.c
     ../src/features/cornering/lean_tx_core.c
     ../src/services/timebase.c
@@ -131,6 +133,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/services/tester_epoch.c
     ../src/services/tester_quality.c
     ../src/services/power_io.c
+    ../src/services/log.c
     ../src/features/uds/isotp_link.c
     ../src/features/uds/uds_client.c
     ../src/features/uds/uds_server.c
@@ -153,6 +156,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/features/derived/derived_windows_setup.c
     ../src/features/derived/derived_windows_value.c
     ../src/features/derived/derived.c
+    ../src/features/derived/derived_log.c
     # Generated code of vehicle-defs (pack/unpack, E2E, DID table, D-020 gates, UDS tables)
     ../external/vehicle-defs/gen/c/rt_core/vehicle_cl250.c
     ../external/vehicle-defs/gen/c/rt_core/vehicle_cl250_derived.c

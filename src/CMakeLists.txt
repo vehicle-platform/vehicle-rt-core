@@ -21,6 +21,7 @@ add_library(vehicle_rtcore_logic STATIC
     services/imu_core.c
     services/lean_health_core.c
     services/ride_records_core.c
+    services/log_block.c
     features/cornering/lean_core.c
     features/cornering/lean_tx_core.c
     features/derived/derived_core.c
@@ -81,6 +82,7 @@ add_library(vehicle_rtcore_fw STATIC
     services/tester_epoch.c
     services/tester_quality.c
     services/power_io.c
+    services/log.c
     features/uds/isotp_link.c
     features/uds/uds_client.c
     features/uds/uds_server.c
@@ -91,6 +93,7 @@ add_library(vehicle_rtcore_fw STATIC
     features/cornering/lean.c
     features/cornering/lean_tx.c
     features/derived/derived.c
+    features/derived/derived_log.c
     app/comms.c
     app/rt_app.c
 )
@@ -108,6 +111,7 @@ if(NOT CMAKE_CROSSCOMPILING)
         hal/host/hal_atomic_host.c
         hal/host/imu_host.c
         hal/host/power_io_host.c
+        hal/host/log_store_host.c
     )
     target_link_libraries(vehicle_rtcore_hal_host PUBLIC vehicle_rtcore_logic)
     target_compile_definitions(vehicle_rtcore_hal_host PRIVATE _POSIX_C_SOURCE=200809L)
