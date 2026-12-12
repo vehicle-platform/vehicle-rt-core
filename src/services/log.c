@@ -10,7 +10,8 @@
 #include <stddef.h>
 #include <string.h>
 
-_Static_assert((LOG_BLOCK_BYTES % LOG_SLOT_ALIGN) == 0u, "a block must fill whole cache lines");
+_Static_assert(((LOG_BLOCK_BYTES % LOG_SLOT_ALIGN) == 0u) && ((sizeof(log_slot_t) % LOG_SLOT_ALIGN) == 0u),
+               "a block and a slot must fill whole cache lines");
 
 /* The table id of the block header (services/log_format.h). */
 #define LOG_TABLE_ID (((uint32_t)VEHICLE_CL250_DERIVED_COUNT << 16) | (uint32_t)VEHICLE_CL250_DID_COUNT)

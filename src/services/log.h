@@ -44,14 +44,16 @@ extern "C" {
 /* Ring size limits: a power of two (the counters wrap). */
 #define LOG_RING_MIN 2u
 #define LOG_RING_MAX 64u
-/* A Cortex-M7 cache line: every block of the ring starts on one, for the card's DMA. */
+/* A Cortex-M7 cache line. A slot fills whole lines, so every block of a ring that the caller aligns
+ * to this starts on one, for the card's DMA. */
 #define LOG_SLOT_ALIGN 32u
 
 typedef struct {
-    _Alignas(LOG_SLOT_ALIGN) uint8_t data[LOG_BLOCK_BYTES];
+    uint8_t data[LOG_BLOCK_BYTES];
     uint32_t ordinal;              /* producer's session count: a change starts a new file */
     uint32_t dropped;              /* records dropped since boot when the block was handed over */
     bool last;                     /* the last block of its session */
+    uint8_t pad[LOG_SLOT_ALIGN - 9u]; /* the slot is whole cache lines (checked in log.c) */
 } log_slot_t;
 
 typedef enum {

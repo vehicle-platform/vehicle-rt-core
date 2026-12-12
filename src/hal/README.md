@@ -54,7 +54,7 @@ What `hal/stm32/imu_*.c` must provide. `services/imu` (host-tested on `hal/host/
 What the SDMMC1 port of `log_store.h`, and the task that uses it, must provide. Until then `cubemx/User/log_store_unbound.c` refuses every open and the image never calls `log_init()`, so the log is off.
 
 - **Task:** one log task (`log_writer_step()` until it returns false, then sleep about 20 ms), below `derivedTask`, not supervised, and left out after an unplanned reset like `derivedTask` (D-155). Its create call also runs `log_init()`, before the scheduler.
-- **Memory:** the `log_slot_t` ring goes to AXI SRAM (`User/axi_sram.ld`): the SDMMC1 internal DMA cannot reach DTCM (RM0433). Each block starts on a 32-byte cache line and fills whole lines (`LOG_SLOT_ALIGN`); once the D-cache is on, clean it before the write. 16 slots (64 KiB) cover more than 2 s of a stalled card at the estimated worst-case rate (about 3 blocks/s, to be measured).
+- **Memory:** the `log_slot_t` ring goes to AXI SRAM (`User/axi_sram.ld`): the SDMMC1 internal DMA cannot reach DTCM (RM0433). Align the ring to `LOG_SLOT_ALIGN` (32 bytes, a cache line): every block then starts on a line and fills whole lines. Once the D-cache is on, clean it before the write. 16 slots (64 KiB) cover more than 2 s of a stalled card at the estimated worst-case rate (about 3 blocks/s, to be measured).
 - **File:** FAT32, one contiguous preallocated file per session (D-154 item 5); `hal_log_store_open()` returns a session number no file on the card has.
 - **Durability:** `hal_log_store_write()` returns true only when the card has left its busy state after the write.
 - **Bounds:** every wait on the card has a timeout; a removed card is an error, never an endless loop. No heap (FatFs `FF_USE_LFN` 0 or 1, never 3).
