@@ -38,6 +38,7 @@
 #include "main.h"
 #include "platform.h"
 #include "rt_stats.h"
+#include "services/reset_status.h"
 #include "watchdog.h"
 
 /* PROVISIONAL stack sizes, deliberately generous for the -O0 Debug image: the first H743 run reads the
@@ -151,6 +152,17 @@ bool rt_tasks_create(void)
 #else
     bool ok = true;
 #endif
+    const bool qm_allowed = reset_loop_qm_allowed(boot_reset_loop_count());
+    /* DID 0xFD04 (D-155 item 4): what the reset record switches off below. The tester can be off for
+     * another reason too (RT_TASKS_VEHICLE_TX_CAPABLE); DID 0xFD00 says whether it runs. */
+    const reset_status_t reset_status = {
+        .cause = boot_reset_cause(),
+        .fault = boot_fault_kind(),
+        .unplanned_resets = boot_reset_loop_count(),
+        .tester_held_off = boot_reset_loop_latched(),
+        .qm_tasks_off = !qm_allowed,
+    };
+    reset_status_set(&reset_status);
     /* The vehicle-bus tester stays off (a) for the whole boot while the reset-loop latch
      * holds: a node in a reset loop must not talk to the ECU; and (b) while this image's vehicle port
      * cannot transmit (RT_TASKS_VEHICLE_TX_CAPABLE 0, tester slice not done): an open tester whose
@@ -171,7 +183,7 @@ bool rt_tasks_create(void)
     /* QM, below the supervisor (osPriorityNormal), deliberately not registered with the watchdog.
      * Left out after an unplanned reset; the ride records then stay "no ride". */
     derived_init();
-    if (reset_loop_qm_allowed(boot_reset_loop_count())) {
+    if (qm_allowed) {
         ok = ok && create_task(&derived_handle, derived_task, "derivedTask", &derived_tcb, derived_stack,
                                (uint32_t)sizeof(derived_stack), osPriorityBelowNormal);
     }

@@ -20,6 +20,7 @@
 #include "services/can_sm.h"
 #include "services/diag.h"
 #include "services/lean_health.h"
+#include "services/reset_status.h"
 #include "services/ride_records.h"
 #include "services/timebase.h"
 #include "services/vehicle_signals.h"
@@ -555,6 +556,21 @@ static void test_uptime_did_counts_seconds_since_open(void)
     TEST_ASSERT_TRUE(read_did(PLATFORM_UDS_DID_UPTIME));
     TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2u, be32(&got[3], len));
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(3u, be32(&got[3], len));
+}
+
+static void test_reset_status_did_serves_the_boot_record(void)
+{
+    const reset_status_t status = {RESET_CAUSE_SOFTWARE, RESET_FAULT_HARD, 3u, true, true};
+    reset_status_set(&status);
+    TEST_ASSERT_TRUE(read_did(PLATFORM_UDS_DID_RESET_STATUS));
+    TEST_ASSERT_EQUAL_UINT16(3u + PLATFORM_UDS_DID_RESET_STATUS_LENGTH, got_len);
+    const uint8_t expected[PLATFORM_UDS_DID_RESET_STATUS_LENGTH] = {
+        (uint8_t)PLATFORM_UDS_RESET_STATUS_CAUSE_SOFTWARE, (uint8_t)PLATFORM_UDS_RESET_STATUS_FAULT_HARD,
+        (uint8_t)(PLATFORM_UDS_RESET_STATUS_RECORD_VALID_MASK | PLATFORM_UDS_RESET_STATUS_TESTER_HELD_OFF_MASK |
+                  PLATFORM_UDS_RESET_STATUS_QM_TASKS_OFF_MASK),
+        0u, 3u};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, &got[3], PLATFORM_UDS_DID_RESET_STATUS_LENGTH);
+    reset_status_init();
 }
 
 static void test_vehicle_sample_dids_go_none_valid_stale_with_big_endian_raw(void)
@@ -1522,6 +1538,7 @@ int main(void)
     RUN_TEST(test_multi_did_read_is_segmented_both_ways_and_in_request_order);
     RUN_TEST(test_tester_status_did_reflects_diag_bits_and_fault);
     RUN_TEST(test_uptime_did_counts_seconds_since_open);
+    RUN_TEST(test_reset_status_did_serves_the_boot_record);
     RUN_TEST(test_vehicle_sample_dids_go_none_valid_stale_with_big_endian_raw);
     RUN_TEST(test_reported_dtc_is_listed_by_read_dtc_information);
     RUN_TEST(test_dtc_count_and_supported_list_through_the_link);

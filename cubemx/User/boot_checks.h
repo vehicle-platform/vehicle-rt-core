@@ -92,8 +92,8 @@ void boot_fault_safe_state(void) __attribute__((noreturn, used));
  * Reset cause. boot_reset_cause_capture() reads RCC->RSR, stores it, then clears the flags
  * with RMVF; call it first in main(), before any peripheral init (nothing earlier reads or
  * clears RSR: Reset_Handler and SystemInit leave it alone). The raw value and the decoded
- * cause stay readable afterwards. No CAN report yet: defs has no reset-cause signal
- * (defs follow-up).
+ * cause stay readable afterwards. Reported in DID 0xFD04 (services/reset_status),
+ * not on CAN.
  */
 void boot_reset_cause_capture(void);
 uint32_t boot_reset_cause_raw(void);
@@ -104,8 +104,8 @@ reset_cause_t boot_reset_cause(void);
  * power-on, brown-out, NRST or domain standby reset; hal/reset_loop.h), kept in .noinit. After
  * RESET_LOOP_STABLE_MS of refreshed run time the watchdog glue zeroes the record for the next boot
  * only: this boot's value and latch never change. Latched at RESET_LOOP_LATCH_COUNT (PROVISIONAL):
- * a reset loop, the vehicle-bus tester stays off. No CAN/UDS report yet (defs follow-up, like the
- * reset cause). Valid after boot_reset_cause_capture().
+ * a reset loop, the vehicle-bus tester stays off. Reported in DID 0xFD04, like the
+ * reset cause. Valid after boot_reset_cause_capture().
  */
 uint32_t boot_reset_loop_count(void);
 bool boot_reset_loop_latched(void);
