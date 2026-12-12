@@ -21,6 +21,12 @@ bool hal_log_store_write(const uint8_t *block, uint32_t len)
 }
 
 /* cppcheck-suppress misra-c2012-8.7 ; DEV-002: called by services/log (own scan unit) */
+bool hal_log_store_full(void)
+{
+    return false;
+}
+
+/* cppcheck-suppress misra-c2012-8.7 ; DEV-002: called by services/log (own scan unit) */
 void hal_log_store_close(void)
 {
     /* nothing is ever open */

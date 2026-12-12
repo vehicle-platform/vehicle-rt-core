@@ -4,6 +4,8 @@
 Written from the format description, not from the C code, so it also checks the documentation:
 ctest runs it on a file of the C writer. Prints CSV records on stdout and a summary on stderr.
 A cut file or a bad block is normal after a power loss: the block is skipped and counted.
+A file that was not closed keeps its preallocated size, so the data ends at the first block that
+starts with zeros (the end mark of the card port) or belongs to another session or an earlier place.
 
 Usage: ride_log_dump.py [--summary] [--expect-clean] FILE
   --expect-clean  exit 1 unless every block is valid, in order, and the last one is flagged
@@ -43,6 +45,8 @@ def blocks(data):
     for i in range(len(data) // BLOCK):
         block = data[i * BLOCK:(i + 1) * BLOCK]
         magic, hlen, used, session, seq, first_ms, dropped, table, flags = HEADER.unpack_from(block)
+        if magic == bytes(4):
+            return
         ok = (magic == b"RLG1" and hlen == HEADER.size and used <= BLOCK - 4 - HEADER.size
               and zlib.crc32(block[:-4]) == struct.unpack("<I", block[-4:])[0])
         yield i, {"used": used, "session": session, "seq": seq, "first_ms": first_ms, "dropped": dropped,
@@ -58,8 +62,13 @@ def main():
     with open(args.file, "rb") as f:
         data = f.read()
     counts = dict.fromkeys(TYPES.values(), 0)
-    bad, order_ok, last, dropped = 0, True, False, 0
+    bad, order_ok, last, dropped, session, count = 0, True, False, 0, None, 0
     for i, head, block in blocks(data):
+        if head is not None:
+            session = head["session"] if session is None else session
+            if head["session"] != session or head["seq"] < i:
+                break
+        count = i + 1
         if head is None:
             bad += 1
             continue
@@ -70,9 +79,10 @@ def main():
             if not args.summary:
                 print(stamp, name, *values, sep=",")
     tail = len(data) % BLOCK
-    print(f"{len(data) // BLOCK} blocks, {bad} bad, {tail} B cut, dropped {dropped}, "
-          f"closed {last}, records {counts}", file=sys.stderr)
-    clean = data and not bad and not tail and order_ok and last and counts["meta"] == 1 and counts["did"] > 0
+    unused = len(data) // BLOCK - count
+    print(f"{count} blocks, {bad} bad, {tail} B cut, dropped {dropped}, "
+          f"closed {last}, records {counts}, {unused} unused blocks", file=sys.stderr)
+    clean = data and not bad and not tail and not unused and order_ok and last and counts["meta"] == 1 and counts["did"] > 0
     return 1 if args.expect_clean and not clean else 0
 
 

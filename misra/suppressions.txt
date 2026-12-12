@@ -14,3 +14,7 @@ misra-c2012-8.7:src/features/power/keyoff_core.c
 misra-c2012-8.7:src/hal/can_tx_policy.c
 misra-c2012-8.7:src/hal/can_filter_plan.c
 misra-c2012-8.7:src/hal/can_port_layout.c
+misra-c2012-21.1:src/hal/fatfs/ffconf.h
+misra-c2012-2.5:src/hal/fatfs/ffconf.h
+misra-c2012-2.3:src/hal/fatfs/integer.h
+misra-c2012-8.7:src/hal/fatfs/diskio_sd.c

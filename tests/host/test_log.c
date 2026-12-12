@@ -180,6 +180,23 @@ static void test_a_write_error_ends_the_file_and_a_new_one_follows(void)
     TEST_ASSERT_EQUAL_UINT32(0u, log_get_u32(&block[LOG_OFF_SEQ])); /* each file counts from 0 */
 }
 
+static void test_a_full_file_goes_on_in_the_next_one_without_a_lost_block(void)
+{
+    log_store_host_max_blocks(2u);
+    (void)log_producer_step(0u);
+    (void)put_dids(3u * DID_RECORDS_PER_BLOCK, 0u);
+    close_log(1u);
+    drain(1u);
+    TEST_ASSERT_EQUAL_UINT32(0u, log_writer_stats()->blocks_lost);
+    TEST_ASSERT_EQUAL_INT(2 * (int)LOG_BLOCK_BYTES, ride_log_size(1u));
+    TEST_ASSERT_TRUE(ride_log_block(1u, 1u, block));
+    TEST_ASSERT_EQUAL_HEX8(0u, block[LOG_OFF_FLAGS]); /* not the last block of the ride */
+    TEST_ASSERT_TRUE(ride_log_block(2u, 0u, block));
+    TEST_ASSERT_TRUE(log_block_valid(block));
+    TEST_ASSERT_EQUAL_UINT32(2u, log_get_u32(&block[LOG_OFF_SESSION]));
+    TEST_ASSERT_EQUAL_UINT32(0u, log_get_u32(&block[LOG_OFF_SEQ]));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -191,5 +208,6 @@ int main(void)
     RUN_TEST(test_a_full_ring_drops_records_counts_them_and_still_closes);
     RUN_TEST(test_no_card_never_blocks_and_recovers_when_one_appears);
     RUN_TEST(test_a_write_error_ends_the_file_and_a_new_one_follows);
+    RUN_TEST(test_a_full_file_goes_on_in_the_next_one_without_a_lost_block);
     return UNITY_END();
 }
