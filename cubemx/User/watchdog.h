@@ -42,8 +42,8 @@ void watchdog_boot_check(void);
 
 /* One supervisor pass at kernel time now_ms (osKernelGetTickCount, never HAL_GetTick: the
  * tick the pass ages on must be the one a hung scheduler stops). Refreshes IWDG1 only when
- * allowed (see above); after WDG_RESET_STABLE_MS of refreshed run it clears the consecutive
- * IWDG-reset counter. Returns true when it refreshed. */
+ * allowed (see above); after RESET_LOOP_STABLE_MS of refreshed run it clears the
+ * consecutive-unplanned-reset record. Returns true when it refreshed. */
 bool watchdog_service(uint32_t now_ms);
 
 /* Diagnostics: bit i set = task i stalled at the last pass; refreshes withheld since boot. */

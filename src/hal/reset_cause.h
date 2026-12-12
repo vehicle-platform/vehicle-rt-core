@@ -81,6 +81,22 @@ static inline reset_cause_t reset_cause_decode(uint32_t rsr)
 }
 
 /*
+ * True when the reset was not planned, i.e. it counts towards the reset-loop latch
+ * (hal/reset_loop.h). Deny by default: only the causes that are not a firmware failure
+ * (power-on, brown-out, the NRST pin, and a domain standby exit, which is a wake-up this image
+ * never uses) are excluded; every other cause, the undecodable one included, counts. A software reset counts because every SYSRESETREQ of
+ * this image is a fault or Error_Handler path (boot_safe_state(), cubemx/User/boot_checks.h, CI
+ * greps for a second one). A
+ * future planned software reset (bootloader, OTA) must be told apart by its own record before it
+ * is added. A debugger's "reset run" is a SYSRESETREQ too and counts.
+ */
+static inline bool reset_cause_is_unplanned(reset_cause_t cause)
+{
+    return (cause != RESET_CAUSE_POWER_ON) && (cause != RESET_CAUSE_BROWN_OUT) && (cause != RESET_CAUSE_PIN) &&
+           (cause != RESET_CAUSE_DOMAIN_STANDBY);
+}
+
+/*
  * Fault record kept across the fault-handler reset (cubemx/User/boot_checks.c, a .noinit
  * struct written stack-free by the naked fault entry): word 0 is the fault kind, word 3 is
  * kind XOR RESET_CAUSE_FAULT_MAGIC. A record whose check word does not match, or whose kind is
