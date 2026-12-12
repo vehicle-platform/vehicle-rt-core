@@ -493,6 +493,16 @@ jobs:
       # T13b slice 2 (invariant 8): the IWDG1 is refreshed in one place, the supervisor glue
       # (User/watchdog.c), which gates it on services/wdg_sup. An ISR, the idle hook or any other
       # call site would feed the watchdog without the supervision.
+      # The reset-loop latch counts every software reset as a failure (hal/reset_cause.h), which
+      # holds only while boot_safe_state() is the one place that requests a system reset.
+      - name: System reset request has one site (reset-loop latch)
+        run: |
+          if grep -rnE 'AIRCR|NVIC_SystemReset' cubemx/Src cubemx/User src | grep -vE '^cubemx/User/boot_checks\.h:'; then
+            echo "::error::a system reset may be requested only by boot_safe_state() in cubemx/User/boot_checks.h; a planned reset needs its own record (src/hal/reset_cause.h)"
+            exit 1
+          fi
+          grep -q 'SCB->AIRCR =' cubemx/User/boot_checks.h
+
       - name: IWDG1 refresh has one call site (watchdog supervision)
         run: |
           pat='HAL_IWDG_Refresh|__HAL_IWDG_RELOAD_COUNTER|IWDG1?->KR|IWDG_KEY_RELOAD|0xAAAA'

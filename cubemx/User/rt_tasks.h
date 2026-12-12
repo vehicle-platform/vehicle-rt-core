@@ -19,7 +19,7 @@ extern "C" {
 #define RT_TASKS_SUPERVISED 2u
 
 /* Boot, before osKernelStart(), after watchdog_init() and rt_stats_init(): boots app/rt_app
- * (the vehicle-bus tester stays closed while boot_wdg_reset_latched()), creates the EKF task
+ * (the vehicle-bus tester stays closed while boot_reset_loop_latched()), creates the EKF task
  * (priority above the comms task) and the comms task with static control blocks and stacks, and
  * registers both alive counters. False when anything failed: the caller must fail closed
  * (Error_Handler). */

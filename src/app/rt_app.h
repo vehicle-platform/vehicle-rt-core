@@ -59,7 +59,7 @@ typedef struct {
 } rt_app_status_t;
 
 /* Boot, once, before the scheduler. tester_inhibited keeps the vehicle-bus tester closed for
- * the whole boot (the consecutive-IWDG-reset latch, boot_wdg_reset_latched()): nothing is ever
+ * the whole boot (the reset-loop latch, boot_reset_loop_latched()): nothing is ever
  * sent on the vehicle bus then, every other function still runs. Returns false when a part of
  * the setup failed (the caller must fail closed); a refused CAN filter set (an unbound or
  * unstarted port) is NOT a setup failure, it reads in rt_app_status()->filters_ok. */

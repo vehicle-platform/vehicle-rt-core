@@ -3,7 +3,7 @@
 
 #include "hal/can_port_layout.h"
 #include "hal/can_timing.h"
-#include "hal/wdg_reset_count.h"
+#include "hal/reset_loop.h"
 
 /* The pure decode (src/hal/reset_cause.h) carries its own bit positions; they must match the CMSIS ones. */
 _Static_assert(RESET_CAUSE_RSR_RMVF == RCC_RSR_RMVF_Msk, "RMVF");
@@ -30,9 +30,9 @@ _Static_assert((CAN_TIMING_NBTP_NTSEG2_MASK << CAN_TIMING_NBTP_NTSEG2_POS) == FD
  * The trailing '@' makes the assembler read the rest of the section directive as a comment. */
 boot_fault_record_t boot_fault_record __attribute__((section(".noinit,\"aw\",%nobits @")));
 
-/* Consecutive IWDG resets (T13b slice 2): same .noinit section, outside the startup clear. */
-static wdg_reset_record_t wdg_reset_record __attribute__((section(".noinit,\"aw\",%nobits @")));
-static uint32_t s_wdg_resets;
+/* Consecutive unplanned resets (hal/reset_loop.h): same .noinit section, outside the startup clear. */
+static reset_loop_record_t reset_loop_record __attribute__((section(".noinit,\"aw\",%nobits @")));
+static uint32_t s_unplanned_resets;
 
 static uint32_t s_reset_rsr;
 static reset_fault_t s_fault_kind = RESET_FAULT_NONE;
@@ -60,8 +60,8 @@ void boot_reset_cause_capture(void)
         s_fault_cfsr = boot_fault_record.cfsr;
         s_fault_hfsr = boot_fault_record.hfsr;
     }
-    s_wdg_resets = wdg_reset_count_on_boot(&wdg_reset_record, reset_fault_record_trusted(s_reset_rsr),
-                                           (s_reset_rsr & RCC_RSR_IWDG1RSTF_Msk) != 0u);
+    s_unplanned_resets = reset_loop_count_on_boot(&reset_loop_record, reset_fault_record_trusted(s_reset_rsr),
+                                                  reset_cause_is_unplanned(s_reset_cause));
     boot_fault_record.kind = 0u;
     boot_fault_record.cfsr = 0u;
     boot_fault_record.hfsr = 0u;
@@ -115,21 +115,22 @@ HAL_StatusTypeDef boot_fdcan_start(FDCAN_HandleTypeDef *hfdcan, uint32_t expecte
     return HAL_FDCAN_Start(hfdcan);
 }
 
-uint32_t boot_wdg_reset_count(void)
+uint32_t boot_reset_loop_count(void)
 {
-    return s_wdg_resets;
+    return s_unplanned_resets;
 }
 
-bool boot_wdg_reset_latched(void)
+bool boot_reset_loop_latched(void)
 {
-    return wdg_reset_latched(s_wdg_resets);
+    return reset_loop_latched(s_unplanned_resets);
 }
 
-void boot_wdg_reset_count_clear(void)
+void boot_reset_loop_clear(void)
 {
-    /* Only the .noinit record is zeroed (for the NEXT boot). s_wdg_resets, and so the latched
+    /* Only the .noinit record is zeroed (for the NEXT boot). s_unplanned_resets, and so the latched
      * state, stays fixed for the whole boot: it is written once in boot_reset_cause_capture()
      * before the scheduler, immutable afterwards, so any task reads it without atomics. A latched
-     * boot stays latched; leaving the latch takes a non-IWDG reset or a power cycle. */
-    wdg_reset_count_clear(&wdg_reset_record);
+     * boot stays latched; leaving the latch takes a power cycle, a brown-out, an NRST reset or
+     * a stable run before the next reset. */
+    reset_loop_clear(&reset_loop_record);
 }

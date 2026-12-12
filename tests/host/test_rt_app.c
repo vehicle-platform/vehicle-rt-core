@@ -127,7 +127,7 @@ static void test_the_tester_talks_on_the_vehicle_bus_when_not_inhibited(void)
     TEST_ASSERT_GREATER_THAN_UINT32(0u, s.vehicle_frames);
 }
 
-static void test_REQ_WDG_RESET_LATCH_tester_stays_off_while_the_latch_holds(void)
+static void test_REQ_RESET_LOOP_LATCH_tester_stays_off_while_the_latch_holds(void)
 {
     TEST_ASSERT_TRUE(rt_app_boot(true));
     const rt_app_status_t* st = rt_app_status();
@@ -234,7 +234,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_boot_opens_everything_and_the_tester);
     RUN_TEST(test_the_tester_talks_on_the_vehicle_bus_when_not_inhibited);
-    RUN_TEST(test_REQ_WDG_RESET_LATCH_tester_stays_off_while_the_latch_holds);
+    RUN_TEST(test_REQ_RESET_LOOP_LATCH_tester_stays_off_while_the_latch_holds);
     RUN_TEST(test_the_keyoff_glue_steps_every_100_ms_not_every_pass);
     RUN_TEST(test_the_alive_counters_move_and_the_supervision_reads_alive);
     RUN_TEST(test_a_stalled_ekf_task_withholds_the_refresh);

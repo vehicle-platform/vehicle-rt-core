@@ -100,15 +100,16 @@ uint32_t boot_reset_cause_raw(void);
 reset_cause_t boot_reset_cause(void);
 
 /*
- * Consecutive IWDG1 resets including this boot (0 after any other reset), kept in .noinit and
- * zeroed in the .noinit record (for the next boot only, this boot's value and latch never change) by the watchdog glue after WDG_RESET_STABLE_MS of refreshed run time. Latched at
- * WDG_RESET_LATCH_COUNT (hal/wdg_reset_count.h, PROVISIONAL): a reset loop; T13c keeps the
- * vehicle-bus tester off while latched. No CAN/UDS report yet (defs follow-up, like the reset
- * cause). Valid after boot_reset_cause_capture().
+ * Consecutive unplanned resets including this boot (watchdog, fault, Error_Handler; 0 after a
+ * power-on, brown-out, NRST or domain standby reset; hal/reset_loop.h), kept in .noinit. After
+ * RESET_LOOP_STABLE_MS of refreshed run time the watchdog glue zeroes the record for the next boot
+ * only: this boot's value and latch never change. Latched at RESET_LOOP_LATCH_COUNT (PROVISIONAL):
+ * a reset loop, the vehicle-bus tester stays off. No CAN/UDS report yet (defs follow-up, like the
+ * reset cause). Valid after boot_reset_cause_capture().
  */
-uint32_t boot_wdg_reset_count(void);
-bool boot_wdg_reset_latched(void);
-void boot_wdg_reset_count_clear(void);
+uint32_t boot_reset_loop_count(void);
+bool boot_reset_loop_latched(void);
+void boot_reset_loop_clear(void);
 
 /*
  * Whether the reset that led to this boot came from a fault handler (not Error_Handler, not a

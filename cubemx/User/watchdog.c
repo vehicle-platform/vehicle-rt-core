@@ -12,7 +12,7 @@
 
 #include "FreeRTOS.h"
 #include "boot_checks.h"
-#include "hal/wdg_reset_count.h"
+#include "hal/reset_loop.h"
 #include "main.h"
 #include "services/wdg_sup.h"
 #include "task.h"
@@ -65,13 +65,13 @@ bool watchdog_service(uint32_t now_ms)
     if (!refreshed && (withheld < UINT32_MAX)) {
         withheld++;
     }
-    /* A stable run (refreshed for WDG_RESET_STABLE_MS) ends the consecutive-reset count. */
+    /* A stable run (refreshed for RESET_LOOP_STABLE_MS) ends the consecutive-reset count. */
     if (refreshed && !counter_cleared) {
         if (!run_started) {
             run_started = true;
             run_start_ms = now_ms;
-        } else if ((uint32_t)(now_ms - run_start_ms) >= WDG_RESET_STABLE_MS) {
-            boot_wdg_reset_count_clear();
+        } else if ((uint32_t)(now_ms - run_start_ms) >= RESET_LOOP_STABLE_MS) {
+            boot_reset_loop_clear();
             counter_cleared = true;
         } else {
             /* not stable yet */
