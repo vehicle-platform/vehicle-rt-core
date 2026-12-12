@@ -11,7 +11,7 @@
  * Boot order (cornering README, "Boot order"), all before the scheduler:
  *   rt_app_boot(): can_if, diag, vehicle_signals, the vehicle tester (client) unless inhibited,
  *   the UDS server, the republisher, the heartbeat, the 0x082 monitor, the lean link and EKF,
- *   the EKF alive registration, 0x020, the key-off glue, ride records, the acceptance filters.
+ *   the EKF alive registration, 0x020, the key-off glue, the derived-input and ride-record hand-overs, the acceptance filters.
  *
  * Tasks:
  *   comms task (priority 2, period RT_APP_COMMS_PERIOD_MS): rt_app_comms_step() runs
@@ -22,9 +22,10 @@
  * Both counters are supervised by services/wdg_sup through cubemx/User/watchdog.c: the IWDG1 is
  * refreshed only while both tasks complete cycles within their windows.
  *
- * The derived-signal task (D-070) is not part of this slice: derived_inputs_init() is not
- * called, so its hand-over counts skipped publishes (derived_inputs_skipped_count()), which
- * makes the missing task visible.
+ * The derived-signal task (D-070, QM) is not stepped here: this file must not include the derived
+ * headers (CI). rt_app_boot() only initialises the hand-over the comms task publishes into
+ * (services/derived_inputs); the task itself lives in cubemx/User/rt_tasks.c, below both
+ * supervised tasks and the supervisor, and nothing here waits for it.
  */
 
 #include "services/alive.h"

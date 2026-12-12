@@ -26,6 +26,7 @@
 #include "boot_checks.h"
 #include "can_selftest.h"
 #include "dma_region.h"
+#include "axi_sram.h"
 #include "rt_stats.h"
 #include "rt_tasks.h"
 #include "watchdog.h"
@@ -164,6 +165,8 @@ int main(void)
   {
     Error_Handler();
   }
+  /* T13c slice 2: clears the QM data in AXI SRAM (User/axi_sram.ld); the startup code clears only .bss. */
+  axi_sram_init();
 
   /* USER CODE END SysInit */
 

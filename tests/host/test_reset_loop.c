@@ -146,6 +146,15 @@ static void test_only_the_external_causes_are_planned(void)
     }
 }
 
+static void test_REQ_QM_SHED_only_a_boot_after_an_external_reset_runs_qm_tasks(void)
+{
+    TEST_ASSERT_TRUE(reset_loop_qm_allowed(boot_with(RSR_SYSTEM | RESET_CAUSE_RSR_PORRSTF)));
+    TEST_ASSERT_FALSE(reset_loop_qm_allowed(boot_with(RSR_SYSTEM | RESET_CAUSE_RSR_SFTRSTF)));
+    reset_loop_clear(&rec); /* a stable run clears the record for the next boot only */
+    TEST_ASSERT_FALSE(reset_loop_qm_allowed(boot_with(RSR_SYSTEM | RESET_CAUSE_RSR_IWDG1RSTF)));
+    TEST_ASSERT_TRUE(reset_loop_qm_allowed(boot_with(RSR_SYSTEM))); /* NRST */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -161,5 +170,6 @@ int main(void)
     RUN_TEST(test_an_external_reset_inside_a_loop_restarts_it);
     RUN_TEST(test_flags_accumulated_over_a_power_on_never_extend_random_ram);
     RUN_TEST(test_only_the_external_causes_are_planned);
+    RUN_TEST(test_REQ_QM_SHED_only_a_boot_after_an_external_reset_runs_qm_tasks);
     return UNITY_END();
 }

@@ -4,15 +4,12 @@
 src/CMakeLists.txt lists the portable code (vehicle_rtcore_logic, vehicle_rtcore_fw); the H743
 image (cubemx/CMakeLists.txt) compiles the same files with its own target. A file added to the
 libraries but not to the image would link on the host and fail (or be silently missing) on the
-target. Files the image deliberately leaves out are listed in NOT_IN_IMAGE with the reason.
+target.
 Usage: check_image_sources.py [repo root]
 """
 import re
 import sys
 from pathlib import Path
-
-# Not part of the image: the derived-signal task is a later T13c slice.
-NOT_IN_IMAGE_PREFIX = ("features/derived/",)
 
 
 def block(text: str, name: str) -> str:
@@ -33,7 +30,7 @@ def main() -> int:
             if f.endswith(".c") and not f.startswith("#"):
                 wanted.add(f)
     have = set(re.findall(r"^\s*\.\./src/(\S+\.c)\s*$", image, re.M))
-    missing = sorted(f for f in wanted - have if not f.startswith(NOT_IN_IMAGE_PREFIX))
+    missing = sorted(wanted - have)
     for f in missing:
         print(f"::error::src/{f} is built by src/CMakeLists.txt but not by cubemx/CMakeLists.txt")
     extra = sorted(f for f in have - wanted if not (root / "src" / f).exists())

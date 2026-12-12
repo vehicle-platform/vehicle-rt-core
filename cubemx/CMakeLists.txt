@@ -59,6 +59,9 @@ set_property(TARGET FreeRTOS PROPERTY SOURCES ${RT_CORE_FREERTOS_SOURCES})
 # the front of the linker flags that the toolchain file filled with the main script.
 set(CMAKE_EXE_LINKER_FLAGS "-T \"${CMAKE_CURRENT_SOURCE_DIR}/User/dma_buffer.ld\" ${CMAKE_EXE_LINKER_FLAGS}")
 set_property(TARGET ${CMAKE_PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/User/dma_buffer.ld)
+# T13c slice 2: the derived-signal block and its task stack in AXI SRAM (D-088 item 2), same technique.
+set(CMAKE_EXE_LINKER_FLAGS "-T \"${CMAKE_CURRENT_SOURCE_DIR}/User/axi_sram.ld\" ${CMAKE_EXE_LINKER_FLAGS}")
+set_property(TARGET ${CMAKE_PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/User/axi_sram.ld)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -76,6 +79,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/hal/can_tx_policy.c
     ../src/hal/can_port_layout.c
     User/dma_region.c
+    User/axi_sram.c
     User/rtos_static.c
     User/sbrk_fail.c
     # T13b slice 2: watchdog supervision (alive counters), DWT/WCET probes, run-time stats
@@ -90,7 +94,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # (src/app/rt_app.c) and every service and feature it uses: the same files as the
     # vehicle_rtcore_logic and vehicle_rtcore_fw libraries of src/CMakeLists.txt (tools/check_image_sources.py
     # keeps the two lists equal, CI), with the Cortex-M7 bindings of the
-    # HAL below. The derived-signal task (features/derived) is not part of this slice.
+    # HAL below. The derived-signal task (D-070, slice 2) steps features/derived.
     User/rt_tasks.c
     User/hal_time_m7.c
     User/imu_unbound.c
@@ -136,6 +140,19 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/features/power/keyoff.c
     ../src/features/cornering/lean.c
     ../src/features/cornering/lean_tx.c
+    ../src/features/derived/derived_core.c
+    ../src/features/derived/derived_formulas.c
+    ../src/features/derived/derived_step.c
+    ../src/features/derived/derived_init.c
+    ../src/features/derived/derived_d103.c
+    ../src/features/derived/derived_d103_events.c
+    ../src/features/derived/derived_gear.c
+    ../src/features/derived/derived_ride.c
+    ../src/features/derived/derived_ride_final.c
+    ../src/features/derived/derived_windows.c
+    ../src/features/derived/derived_windows_setup.c
+    ../src/features/derived/derived_windows_value.c
+    ../src/features/derived/derived.c
     # Generated code of vehicle-defs (pack/unpack, E2E, DID table, D-020 gates, UDS tables)
     ../external/vehicle-defs/gen/c/rt_core/vehicle_cl250.c
     ../external/vehicle-defs/gen/c/rt_core/vehicle_cl250_derived.c
@@ -157,6 +174,10 @@ endif()
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE VEHICLE_RTCORE_VERSION="${RT_CORE_VERSION}")
 # lean_core.c defines its own finite(): build it as strict C11 (the image defaults to gnu11, whose math.h declares finite()).
 set_source_files_properties(../src/features/cornering/lean_core.c PROPERTIES COMPILE_OPTIONS "-fno-math-errno;-std=c11")
+# The derived cores refuse to build without -fno-math-errno (the host libraries set it too).
+get_target_property(RT_CORE_ALL_SOURCES ${CMAKE_PROJECT_NAME} SOURCES)
+list(FILTER RT_CORE_ALL_SOURCES INCLUDE REGEX "src/features/derived/.*\\.c$")
+set_source_files_properties(${RT_CORE_ALL_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-math-errno;-std=c11")
 
 # T13b: FDCAN internal-loopback bring-up test (User/can_selftest.c, main.c USER CODE 2). Off by
 # default; configure with -DRTCORE_FDCAN_LOOPBACK_TEST=ON (tests/bench/fdcan_loopback.md).
@@ -225,6 +246,6 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_dma_init.py
                 --objdump ${TOOLCHAIN_PREFIX}objdump $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
         DEPENDS ${CMAKE_PROJECT_NAME}
-        COMMENT "Checking dma_region_init for 32-bit ECC stores"
+        COMMENT "Checking the boot-time RAM clears for whole-word ECC stores"
         VERBATIM)
 endif()

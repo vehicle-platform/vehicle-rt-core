@@ -11,6 +11,7 @@
 #include "features/vehicle_republish/vehicle_republish.h"
 #include "platform.h"
 #include "services/can_if.h"
+#include "services/derived_inputs.h"
 #include "services/diag.h"
 #include "services/ride_records.h"
 #include "services/timebase.h"
@@ -77,6 +78,8 @@ bool rt_app_boot(bool tester_inhibited)
     /* HOLD is asserted by the open; a refused 0x122 receiver does not stop the glue (the
      * bounded timeout still ends HOLD), it only reads in the status. */
     status.keyoff_rx_ok = keyoff_glue_open(&keyoff);
+    /* Both hand-overs with the derived task (D-070, D-098), before either task runs. */
+    derived_inputs_init();
     ride_records_init();
     status.filters_ok = comms_apply_filters();
     status.booted = ok;

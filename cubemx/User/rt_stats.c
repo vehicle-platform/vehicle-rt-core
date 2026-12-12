@@ -10,6 +10,7 @@
  */
 #include "rt_stats.h"
 
+#include "boot_checks.h"
 #include "FreeRTOS.h"
 #include "main.h"
 #include "services/wcet_budgets.h"
@@ -34,6 +35,7 @@ void rt_stats_init(void)
     }
     budget[RT_PROBE_EKF] = wcet_us_to_cycles(WCET_BUDGET_EKF_US, SystemCoreClock);
     budget[RT_PROBE_COMMS] = wcet_us_to_cycles(WCET_BUDGET_COMMS_US, SystemCoreClock);
+    budget[RT_PROBE_DERIVED] = wcet_us_to_cycles(WCET_BUDGET_DERIVED_US, SystemCoreClock);
 }
 
 uint32_t rt_stats_cycles(void)
@@ -71,6 +73,7 @@ const rt_stats_snapshot_t *rt_stats_collect(void)
     /* uxTaskGetSystemState() returns 0 and fills nothing when the array is too small. */
     snapshot.task_overflow = (n == 0u) && (uxTaskGetNumberOfTasks() > (UBaseType_t)RT_STATS_MAX_TASKS);
     snapshot.core_clock_hz = SystemCoreClock;
+    snapshot.reset_loop_count = boot_reset_loop_count();
     snapshot.total_run_time = total;
     snapshot.task_count = (uint32_t)n;
     for (uint32_t i = 0u; i < (uint32_t)n; i++) {
