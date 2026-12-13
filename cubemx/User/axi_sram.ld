@@ -23,10 +23,20 @@ SECTIONS
     *(.axi_stack)
     . = ALIGN(8);
     __axi_stack_end = .;
+    *(.axi_stack_log)
+    . = ALIGN(8);
+    __axi_log_stack_end = .;
     *features/derived/*(.bss .bss.* COMMON)
     __axi_derived_end = .;
     *services/derived_inputs.c*(.bss .bss.* COMMON)
     __axi_derived_inputs_end = .;
+    /* The ride log (D-154), QM: the writer's state, and with RTCORE_LOG_CARD FatFs and the driver. */
+    *services/log.c*(.bss .bss.* COMMON)
+    *hal/fatfs/*(.bss .bss.* COMMON)
+    *third_party/fatfs/*(.bss .bss.* COMMON)
+    *sd_block_sdmmc.c*(.bss .bss.* COMMON)
+    . = ALIGN(32);
+    *(.axi_data)
     . = ALIGN(8);
     __axi_bss_end = .;
   }
@@ -36,6 +46,10 @@ INSERT AFTER .bss;
 ASSERT(__axi_bss_start == 0x24000000, "axi_bss: not at the start of AXI SRAM")
 /* DERIVED_TASK_STACK_WORDS (User/rt_tasks.c) x 4: exactly one object in .axi_stack. */
 ASSERT((__axi_stack_end - __axi_bss_start) == 0x1000, "axi_bss: .axi_stack is not exactly the derived task stack")
-ASSERT(__axi_derived_end > __axi_stack_end, "axi_bss: no features/derived data matched (D-088 item 2)")
+/* LOG_TASK_STACK_WORDS x 4 with RTCORE_LOG_CARD, else nothing. Above the derived stack: the log task is
+ * QM too, so its overflow reaches another QM stack first. tools/check_log_card_layout.py checks the linked image. */
+ASSERT((__axi_log_stack_end - __axi_stack_end) == 0x1000 || __axi_log_stack_end == __axi_stack_end,
+       "axi_bss: .axi_stack_log is not exactly the log task stack")
+ASSERT(__axi_derived_end > __axi_log_stack_end, "axi_bss: no features/derived data matched (D-088 item 2)")
 ASSERT(__axi_derived_inputs_end > __axi_derived_end, "axi_bss: no services/derived_inputs data matched (D-088 item 2)")
 ASSERT(__axi_bss_end <= 0x24080000, "axi_bss: exceeds AXI SRAM (512 KiB)")

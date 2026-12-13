@@ -99,7 +99,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/hal_time_m7.c
     User/imu_unbound.c
     User/power_io_unbound.c
-    User/log_store_unbound.c
     ../src/app/comms.c
     ../src/app/rt_app.c
     ../src/features/uds/isotp_core.c
@@ -193,6 +192,25 @@ endif()
 if(RTCORE_BOOT_START_FDCAN)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE RTCORE_BOOT_START_FDCAN)
 endif()
+# D-154: the ride log on the microSD card (SDMMC1, FatFs) with its task. Off until the bench has
+# checked the card driver: without it the store refuses every open and no log task exists.
+option(RTCORE_LOG_CARD "Ride log on the microSD card: log task, FatFs and the SDMMC1 driver" OFF)
+if(RTCORE_LOG_CARD)
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+        User/sd_block_sdmmc.c
+        ../src/hal/fatfs/log_store_fatfs.c
+        ../src/hal/fatfs/diskio_sd.c
+        ../third_party/fatfs/ff.c
+    )
+    target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/hal/fatfs ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fatfs)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE RTCORE_LOG_CARD)
+else()
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE User/log_store_unbound.c)
+endif()
+# The HAL's card waits last 49 days by default: 1 s, in ms and in card clocks (20 MHz).
+target_compile_definitions(stm32cubemx INTERFACE SDMMC_SWDATATIMEOUT=1000U SDMMC_DATATIMEOUT=20000000U)
+
 if(RTCORE_FDCAN_LOOPBACK_TEST)
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE User/can_selftest.c)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE RTCORE_FDCAN_LOOPBACK_TEST)

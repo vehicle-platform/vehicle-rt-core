@@ -14,6 +14,14 @@ extern "C" {
  * One object only: a second one would sit below or above it and lose that property. */
 #define RTCORE_AXI_STACK __attribute__((section(".axi_stack"), aligned(8)))
 
+/* The stack of the log task, above the derived task's (both QM): an overflow reaches that stack
+ * first, not an object of a safety task. One object only. */
+#define RTCORE_AXI_LOG_STACK __attribute__((section(".axi_stack_log"), aligned(8)))
+
+/* Buffers of the ride log that the SDMMC1 DMA reads and writes: whole cache lines. */
+#define RTCORE_AXI_DATA __attribute__((section(".axi_data"), aligned(32)))
+#define AXI_SRAM_BYTES 0x80000u /* 512 KiB (RM0433) */
+
 /* Zeroes the section. Boot, before anything uses it (USER CODE SysInit): the startup code clears
  * only .bss. */
 void axi_sram_init(void);

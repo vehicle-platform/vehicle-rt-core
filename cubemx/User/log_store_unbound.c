@@ -1,7 +1,6 @@
 /*
- * PROVISIONAL target binding of hal/log_store.h: no card. The SDMMC1 port and the log task are a
- * follow-up (src/hal/README.md, "H7 log store requirements"); until then the image never calls
- * log_init(), so services/log stays off and nothing reaches this file.
+ * hal/log_store.h for an image without RTCORE_LOG_CARD: no card. There is no log task and the image
+ * never calls log_init(), so services/log stays off and nothing reaches this file.
  */
 #include "hal/log_store.h"
 

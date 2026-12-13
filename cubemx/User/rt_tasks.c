@@ -20,6 +20,12 @@
  * (reset_loop_qm_allowed()): a recurring fault in it costs one reset, not a loop. Its stack and data
  * sit in AXI SRAM, away from the safety tasks (User/axi_sram.ld).
  *
+ * The log task (D-154, only with RTCORE_LOG_CARD) is QM as well and the lowest task: it waits on the
+ * microSD card for up to seconds. The same rules hold for it: not supervised, left out after an
+ * unplanned reset (then log_init() does not run either and the derived task's records go nowhere),
+ * stack and ring in AXI SRAM. It shares data only with the derived and comms tasks, through the
+ * lock-free ring and flag of services/log.
+ *
  * Each step is bracketed by the DWT probe of its task (rt_stats, budgets in
  * services/wcet_budgets.h). The periods use osDelayUntil on the kernel tick; a task that overran
  * its period resynchronises to the current tick instead of running a burst of catch-up passes.
@@ -38,6 +44,10 @@
 #include "main.h"
 #include "platform.h"
 #include "rt_stats.h"
+#if defined(RTCORE_LOG_CARD)
+#include "sd_block_sdmmc.h"
+#include "services/log.h"
+#endif
 #include "watchdog.h"
 
 /* PROVISIONAL stack sizes, deliberately generous for the -O0 Debug image: the first H743 run reads the
@@ -52,6 +62,11 @@
 /* PROVISIONAL: the fastest derived grid is the 110 ms speed poll (gen/ period_ms), so a step every
  * 10 ms evaluates a tick at most 10 ms late and never skips one. */
 #define DERIVED_PERIOD_TICKS 10u
+#if defined(RTCORE_LOG_CARD)
+#define LOG_TASK_STACK_WORDS 1024u
+#define LOG_PERIOD_TICKS 20u
+#define LOG_RING_SLOTS 16u /* 64 KiB: a few seconds of a stalled card (src/hal/README.md) */
+#endif
 
 _Static_assert(WATCHDOG_EXPECTED_TASKS == RT_TASKS_SUPERVISED, "supervised task count mismatch");
 extern osThreadId_t defaultTaskHandle; /* the watchdog supervisor, Src/main.c */
@@ -67,6 +82,12 @@ RTCORE_AXI_STACK static uint32_t derived_stack[DERIVED_TASK_STACK_WORDS];
 static StaticTask_t ekf_tcb;
 static StaticTask_t comms_tcb;
 static StaticTask_t derived_tcb;
+#if defined(RTCORE_LOG_CARD)
+static osThreadId_t log_handle;
+RTCORE_AXI_LOG_STACK static uint32_t log_stack[LOG_TASK_STACK_WORDS];
+RTCORE_AXI_DATA static log_slot_t log_ring[LOG_RING_SLOTS];
+static StaticTask_t log_tcb;
+#endif
 
 static void sleep_until_next(uint32_t *next_tick, uint32_t period)
 {
@@ -112,6 +133,19 @@ static void derived_task(void *argument)
     }
 }
 
+#if defined(RTCORE_LOG_CARD)
+static void log_task(void *argument)
+{
+    (void)argument;
+    for (;;) {
+        while (log_writer_step(osKernelGetTickCount())) {
+            /* one block per step until the ring is empty */
+        }
+        (void)osDelay(LOG_PERIOD_TICKS);
+    }
+}
+#endif
+
 static bool create_task(osThreadId_t *handle, osThreadFunc_t fn, const char *name, StaticTask_t *tcb,
                         uint32_t *stack, uint32_t stack_bytes, osPriority_t prio)
 {
@@ -137,6 +171,11 @@ static bool priorities_in_order(void)
     if (derived_handle != NULL) {
         ok = ok && (supervisor > osThreadGetPriority(derived_handle));
     }
+#if defined(RTCORE_LOG_CARD)
+    if (log_handle != NULL) {
+        ok = ok && (osThreadGetPriority(derived_handle) > osThreadGetPriority(log_handle));
+    }
+#endif
     return ok;
 }
 
@@ -174,6 +213,12 @@ bool rt_tasks_create(void)
     if (reset_loop_qm_allowed(boot_reset_loop_count())) {
         ok = ok && create_task(&derived_handle, derived_task, "derivedTask", &derived_tcb, derived_stack,
                                (uint32_t)sizeof(derived_stack), osPriorityBelowNormal);
+#if defined(RTCORE_LOG_CARD)
+        sd_block_sdmmc_boot();
+        ok = ok && log_init(log_ring, LOG_RING_SLOTS, VEHICLE_RTCORE_VERSION);
+        ok = ok && create_task(&log_handle, log_task, "logTask", &log_tcb, log_stack, (uint32_t)sizeof(log_stack),
+                               osPriorityLow);
+#endif
     }
     return ok && priorities_in_order();
 }
