@@ -16,6 +16,7 @@
 #include <unity.h>
 
 #define CUT_RUNS 200u
+#define CORRUPT_RUNS 1500u
 
 _Static_assert(LOG_STORE_BLOCK_BYTES == LOG_BLOCK_BYTES, "the store writes whole log blocks");
 
@@ -322,8 +323,8 @@ static void test_a_torn_fat_entry_does_not_end_logging_on_the_card(void)
     TEST_ASSERT_FALSE(hal_log_store_open(&session));
 }
 
-/* One complete session, then one with a cut at the n-th sector write. Gives false when the second
- * session ended before the cut. */
+/* One complete session, then one with a cut at the n-th sector write, on sectors that still hold a
+ * deleted session with the same number. Gives false when the session ended before the cut. */
 static bool cut_run(uint32_t n, uint32_t seed)
 {
     char what[48];
@@ -334,6 +335,13 @@ static bool cut_run(uint32_t n, uint32_t seed)
         TEST_ASSERT_TRUE(write_block(session, i, i == 2u));
     }
     hal_log_store_close();
+    TEST_ASSERT_EQUAL_UINT32(2u, open_session());
+    for (uint32_t i = 0u; i < 9u; i++) {
+        TEST_ASSERT_TRUE(write_block(2u, i, false));
+    }
+    hal_log_store_close();
+    mount_reader();
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(name_of(2u)));
 
     ram_sd_cut_after(n, seed);
     uint32_t acknowledged = 0u;
@@ -353,7 +361,8 @@ static bool cut_run(uint32_t n, uint32_t seed)
     if (opened) {
         const uint32_t n_read = readable_blocks(2u, &bad);
         TEST_ASSERT_GREATER_OR_EQUAL_UINT32(acknowledged, n_read); /* nothing acknowledged is lost */
-        TEST_ASSERT_LESS_OR_EQUAL_UINT32(acknowledged + 1u, n_read + (bad ? 1u : 0u)); /* one bad block at most */
+        /* the block that was being written may be whole or bad, nothing older follows */
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(acknowledged + 1u, n_read + (bad ? 1u : 0u), what);
     }
     /* and the card still takes the next ride */
     uint32_t next = 0u;
@@ -378,6 +387,52 @@ static void test_REQ_LOG_CUT_a_power_cut_costs_one_block_and_never_the_card(void
     for (uint32_t i = 0u; i < CUT_RUNS; i++) {
         (void)cut_run(1u + ((i * 7919u) % n), i + 1000u);
     }
+}
+
+static uint32_t random_state;
+static uint32_t random_below(uint32_t limit)
+{
+    random_state = (random_state * 1664525u) + 1013904223u;
+    return (random_state >> 8) % limit;
+}
+
+/* FatFs runs in the image without memory protection, so a damaged card may cost the log but must never
+ * write outside its objects: the sanitizers watch, the result of each call does not matter. */
+static void test_a_damaged_file_system_never_breaks_the_caller(void)
+{
+    static const uint8_t extreme[] = {0x00u, 0x01u, 0x7Fu, 0x80u, 0xFFu};
+    uint32_t opened = 0u;
+    random_state = 1u;
+    format();
+    for (uint32_t run = 0u; run < CORRUPT_RUNS; run++) {
+        if ((run % 4u) == 0u) { /* let damage add up over a few sessions */
+            format();
+        }
+        uint32_t session = 0u;
+        if (hal_log_store_open(&session)) {
+            (void)write_block(session, 0u, true);
+            hal_log_store_close();
+        }
+        (void)f_mount(&reader, "", 0u);
+        const uint32_t part = log_get_u32(&ram_sd_sector(0u)[446 + 8]);
+        const uint32_t volume = (part < RAM_SD_SECTORS) ? part : 63u;
+        const uint32_t fat = volume + ram_sd_sector(volume)[14];
+        const uint32_t places[] = {0u, volume, volume + 1u, fat, fat + 1u, fat + 528u, fat + 529u};
+        const uint32_t hits = 1u + random_below(6u);
+        for (uint32_t i = 0u; i < hits; i++) {
+            uint8_t* const s = ram_sd_sector(places[random_below(sizeof places / sizeof places[0])]);
+            const uint32_t at = random_below((random_below(2u) == 0u) ? 96u : HAL_SD_SECTOR_BYTES);
+            s[at] = (random_below(2u) == 0u) ? extreme[random_below(sizeof extreme)] : (uint8_t)random_below(256u);
+        }
+        if (hal_log_store_open(&session)) {
+            opened++;
+            (void)write_block(session, 0u, false);
+            (void)write_block(session, 1u, true);
+            hal_log_store_close();
+        }
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(CORRUPT_RUNS / 10u, opened); /* the damage also gets past the mount */
+    TEST_ASSERT_LESS_THAN_UINT32(CORRUPT_RUNS, opened);
 }
 
 static void test_leaves_a_cut_file_for_the_reader_tool(void)
@@ -413,6 +468,7 @@ int main(void)
     RUN_TEST(test_a_card_without_a_file_system_is_refused);
     RUN_TEST(test_a_torn_fat_entry_does_not_end_logging_on_the_card);
     RUN_TEST(test_REQ_LOG_CUT_a_power_cut_costs_one_block_and_never_the_card);
+    RUN_TEST(test_a_damaged_file_system_never_breaks_the_caller);
     RUN_TEST(test_leaves_a_cut_file_for_the_reader_tool);
     return UNITY_END();
 }

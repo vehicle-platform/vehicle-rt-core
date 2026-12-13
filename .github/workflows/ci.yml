@@ -508,6 +508,24 @@ jobs:
           cmake -S cubemx --preset Debug -B "$RUNNER_TEMP/fdcan-start" -DRTCORE_BOOT_START_FDCAN=ON
           cmake --build "$RUNNER_TEMP/fdcan-start"
 
+      # D-154: the ride log on the card (log task, FatFs, SDMMC1 driver), off until the bench run.
+      - name: Build the CubeMX image (Debug + Release, RTCORE_LOG_CARD)
+        run: |
+          for c in Debug Release; do
+            cmake -S cubemx --preset "$c" -B "$RUNNER_TEMP/log-card-$c" -DRTCORE_LOG_CARD=ON
+            cmake --build "$RUNNER_TEMP/log-card-$c"
+            elf="$RUNNER_TEMP/log-card-$c/rt-core.elf"
+            python3 tools/check_image_heap.py --nm arm-none-eabi-nm "$elf"
+            python3 tools/check_dma_init.py --objdump arm-none-eabi-objdump "$elf"
+            python3 tools/check_size_budget.py "$elf"
+            python3 tools/check_log_card_layout.py --nm arm-none-eabi-nm "$elf"
+          done
+          # The driver polls SDMMC1 from the log task; an enabled interrupt would end in Default_Handler.
+          if grep -rn 'SDMMC1_IRQn' cubemx/Src cubemx/User cubemx/rt-core.ioc; then
+            echo "::error::SDMMC1 must have no interrupt (cubemx/User/sd_block_sdmmc.c polls it)"
+            exit 1
+          fi
+
       - name: Size budgets per memory region (readelf)
         run: |
           sed 's/"budget": 98304/"budget": 4096/' tools/size_budgets.json > "$RUNNER_TEMP/tight.json"

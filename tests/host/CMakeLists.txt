@@ -119,6 +119,11 @@ vehicle_host_test(test_log_store_fatfs vehicle_rtcore_log_card)
 target_sources(test_log_store_fatfs PRIVATE ram_sd.c)
 target_compile_definitions(test_log_store_fatfs PRIVATE CARD_CUT_FILE="${CMAKE_CURRENT_BINARY_DIR}/card_cut.rlg")
 set_tests_properties(test_log_store_fatfs PROPERTIES TIMEOUT 300 FIXTURES_SETUP card_cut_file)
+# The SDMMC1 driver of the H743 image on a stub HAL (it compares 32-bit addresses).
+vehicle_host_test(test_sd_block_sdmmc)
+target_include_directories(test_sd_block_sdmmc PRIVATE stub_hal ${PROJECT_SOURCE_DIR}/cubemx/User)
+target_compile_options(test_sd_block_sdmmc PRIVATE -Wno-pointer-to-int-cast)
+set_tests_properties(test_sd_block_sdmmc PROPERTIES TIMEOUT 30)
 add_test(NAME ride_log_dump_cut COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ride_log_dump.py
     --summary ${CMAKE_CURRENT_BINARY_DIR}/card_cut.rlg)
 set_tests_properties(ride_log_dump_cut PROPERTIES FIXTURES_REQUIRED card_cut_file
