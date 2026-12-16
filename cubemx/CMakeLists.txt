@@ -116,6 +116,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/services/lean_health_core.c
     ../src/services/ride_records_core.c
     ../src/services/log_block.c
+    ../src/services/fft.c
+    ../src/services/fft_tables.c
+    ../src/features/vibration/vib_core.c
+    ../src/features/spark/spark_core.c
     ../src/features/cornering/lean_core.c
     ../src/features/cornering/lean_tx_core.c
     ../src/services/timebase.c
