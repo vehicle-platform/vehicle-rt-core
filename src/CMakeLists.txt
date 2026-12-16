@@ -22,6 +22,10 @@ add_library(vehicle_rtcore_logic STATIC
     services/lean_health_core.c
     services/ride_records_core.c
     services/log_block.c
+    services/fft.c
+    services/fft_tables.c
+    features/vibration/vib_core.c
+    features/spark/spark_core.c
     features/cornering/lean_core.c
     features/cornering/lean_tx_core.c
     features/derived/derived_core.c
