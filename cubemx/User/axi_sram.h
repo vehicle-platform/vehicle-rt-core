@@ -18,6 +18,9 @@ extern "C" {
  * first, not an object of a safety task. One object only. */
 #define RTCORE_AXI_LOG_STACK __attribute__((section(".axi_stack_log"), aligned(8)))
 
+/* The stack of the vibration task (RTCORE_VIB), above the log task's: QM next to QM. One object only. */
+#define RTCORE_AXI_VIB_STACK __attribute__((section(".axi_stack_vib"), aligned(8)))
+
 /* Buffers of the ride log that the SDMMC1 DMA reads and writes: whole cache lines. */
 #define RTCORE_AXI_DATA __attribute__((section(".axi_data"), aligned(32)))
 #define AXI_SRAM_BYTES 0x80000u /* 512 KiB (RM0433) */

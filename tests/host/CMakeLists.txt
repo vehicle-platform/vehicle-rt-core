@@ -181,3 +181,8 @@ vehicle_host_test(test_ride_records_stress vehicle_rtcore_fw vehicle_rtcore_hal_
 set_tests_properties(test_ride_records_stress PROPERTIES TIMEOUT 60)
 # D-118: the safety MCU is a platform-bus node; rt-core's platform TX and RX on the host bus.
 vehicle_host_test(test_platform_tx vehicle_rtcore_fw vehicle_rtcore_sim vehicle_rtcore_hal_host)
+
+# T88 slice 2 (D-156): the ADXL345 driver logic on a simulated register map, the capture ring, the vibration task.
+vehicle_host_test(test_adxl345_core)
+vehicle_host_test(test_spark_ring vehicle_rtcore_hal_host)
+vehicle_host_test(test_vib_task vehicle_rtcore_fw vehicle_rtcore_hal_host)

@@ -14,6 +14,7 @@ add_library(vehicle_rtcore_logic STATIC
     hal/can_filter_plan.c
     hal/can_tx_policy.c
     hal/can_port_layout.c
+    hal/adxl345_core.c
     services/can_sm_core.c
     services/com_core.c
     services/alive_core.c
@@ -87,6 +88,7 @@ add_library(vehicle_rtcore_fw STATIC
     services/tester_quality.c
     services/power_io.c
     services/log.c
+    services/vib_io.c
     features/uds/isotp_link.c
     features/uds/uds_client.c
     features/uds/uds_server.c
@@ -98,6 +100,7 @@ add_library(vehicle_rtcore_fw STATIC
     features/cornering/lean_tx.c
     features/derived/derived.c
     features/derived/derived_log.c
+    features/vibration/vib_task.c
     app/comms.c
     app/rt_app.c
 )
@@ -116,6 +119,9 @@ if(NOT CMAKE_CROSSCOMPILING)
         hal/host/imu_host.c
         hal/host/power_io_host.c
         hal/host/log_store_host.c
+        hal/host/adxl345_host.c
+        hal/host/spark_capture_host.c
+        hal/spark_ring.c
     )
     target_link_libraries(vehicle_rtcore_hal_host PUBLIC vehicle_rtcore_logic)
     target_compile_definitions(vehicle_rtcore_hal_host PRIVATE _POSIX_C_SOURCE=200809L)

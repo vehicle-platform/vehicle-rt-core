@@ -78,6 +78,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ../src/hal/can_filter_plan.c
     ../src/hal/can_tx_policy.c
     ../src/hal/can_port_layout.c
+    ../src/hal/adxl345_core.c
     User/dma_region.c
     User/axi_sram.c
     User/rtos_static.c
@@ -214,6 +215,20 @@ else()
 endif()
 # The HAL's card waits last 49 days by default: 1 s, in ms and in card clocks (20 MHz).
 target_compile_definitions(stm32cubemx INTERFACE SDMMC_SWDATATIMEOUT=1000U SDMMC_DATATIMEOUT=20000000U)
+
+# T88 slice 2 (D-156): the vibration and spark task with the ADXL345 SPI port and the spark capture stub.
+# Off until the bench has checked the sensors (tests/bench/vibration_spark.md); without it no vibration task
+# exists and none of these files is built.
+option(RTCORE_VIB "Vibration and spark features: vibration task, ADXL345 on SPI1, spark capture stub" OFF)
+if(RTCORE_VIB)
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+        User/adxl345_spi.c
+        User/spark_capture_tim.c
+        ../src/services/vib_io.c
+        ../src/features/vibration/vib_task.c
+    )
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE RTCORE_VIB)
+endif()
 
 if(RTCORE_FDCAN_LOOPBACK_TEST)
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE User/can_selftest.c)

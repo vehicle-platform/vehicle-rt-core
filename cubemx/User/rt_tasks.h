@@ -23,7 +23,7 @@ extern "C" {
  * (the vehicle-bus tester stays closed while boot_reset_loop_latched()), creates the EKF task
  * (priority above the comms task) and the comms task with static control blocks and stacks, and
  * registers both alive counters; then the derived task, unless this boot follows an unplanned reset
- * (boot_reset_loop_count() above 0), and under the same condition the log task (RTCORE_LOG_CARD). Checks the priority order against the supervisor. False when
+ * (boot_reset_loop_count() above 0), and under the same condition the log task (RTCORE_LOG_CARD) and the vibration task (RTCORE_VIB). Checks the priority order against the supervisor. False when
  * anything failed: the caller must fail closed (Error_Handler). */
 bool rt_tasks_create(void);
 

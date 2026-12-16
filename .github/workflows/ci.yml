@@ -132,6 +132,25 @@ jobs:
             echo "::error::hal/imu.h is for services/imu.c only"
             exit 1
           fi
+          # T88 (D-156): the vibration sensors and the spark capture are reached through services/vib_io only,
+          # and its one consumer is the vibration task (a second caller would split the FIFO drain).
+          if grep -rnE '#include[[:space:]]+"hal/(adxl345|spark_capture|spark_ring)\.h"' src cubemx/User \
+              | grep -vE '^(src/services/vib_io\.c|src/hal/[^:]*|cubemx/User/(adxl345_spi|spark_capture_tim)\.c):'; then
+            echo "::error::hal/adxl345.h and hal/spark_capture.h are for services/vib_io.c only"
+            exit 1
+          fi
+          if grep -rnE --include='*.c' --include='*.h' 'vib_io_(accel|spark)_[a-z]+[[:space:]]*\(' src cubemx/User \
+              | grep -vE '^src/(services/vib_io\.(c|h)|features/vibration/vib_task\.c):'; then
+            echo "::error::vib_io_* has one caller: src/features/vibration/vib_task.c"
+            exit 1
+          fi
+          # The vibration task is created in one place, QM and unsupervised (D-155: left out after an
+          # unplanned reset), and nothing but its own file steps it.
+          if grep -rnE --include='*.c' 'vib_task_(init|step)[[:space:]]*\(' src cubemx/Src cubemx/User \
+              | grep -vE '^src/features/vibration/vib_task\.c:|^cubemx/User/rt_tasks\.c:'; then
+            echo "::error::vib_task_init()/vib_task_step() are called by cubemx/User/rt_tasks.c only"
+            exit 1
+          fi
           # The ride log (D-154) blocks on the card in one place: services/log.c is the only caller of
           # the store. It has one producer (the ring is single-producer): features/derived/derived_log.c.
           if grep -rnE --include='*.c' --include='*.h' 'hal_log_store_(open|write|close)[[:space:]]*\(' src cubemx/User \
@@ -525,6 +544,24 @@ jobs:
             echo "::error::SDMMC1 must have no interrupt (cubemx/User/sd_block_sdmmc.c polls it)"
             exit 1
           fi
+
+      # T88 slice 2 (D-156): the vibration and spark task, off until the bench run.
+      - name: Build the CubeMX image (Debug + Release, RTCORE_VIB)
+        run: |
+          for c in Debug Release; do
+            cmake -S cubemx --preset "$c" -B "$RUNNER_TEMP/vib-$c" -DRTCORE_VIB=ON
+            cmake --build "$RUNNER_TEMP/vib-$c"
+            elf="$RUNNER_TEMP/vib-$c/rt-core.elf"
+            python3 tools/check_image_heap.py --nm arm-none-eabi-nm "$elf"
+            python3 tools/check_dma_init.py --objdump arm-none-eabi-objdump "$elf"
+            python3 tools/check_size_budget.py "$elf"
+            python3 tools/check_vib_layout.py --nm arm-none-eabi-nm "$elf"
+          done
+          # Both QM options together must keep the stacks in order.
+          cmake -S cubemx --preset Release -B "$RUNNER_TEMP/vib-log" -DRTCORE_VIB=ON -DRTCORE_LOG_CARD=ON
+          cmake --build "$RUNNER_TEMP/vib-log"
+          python3 tools/check_vib_layout.py --nm arm-none-eabi-nm "$RUNNER_TEMP/vib-log/rt-core.elf"
+          python3 tools/check_log_card_layout.py --nm arm-none-eabi-nm "$RUNNER_TEMP/vib-log/rt-core.elf"
 
       - name: Size budgets per memory region (readelf)
         run: |
