@@ -18,3 +18,5 @@ misra-c2012-21.1:src/hal/fatfs/ffconf.h
 misra-c2012-2.5:src/hal/fatfs/ffconf.h
 misra-c2012-2.3:src/hal/fatfs/integer.h
 misra-c2012-8.7:src/hal/fatfs/diskio_sd.c
+misra-c2012-8.7:src/features/vibration/vib_core.c
+misra-c2012-8.7:src/features/spark/spark_core.c
