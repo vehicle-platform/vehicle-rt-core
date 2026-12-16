@@ -88,6 +88,8 @@ static void drain_sensor(uint32_t u, uint32_t now_ms)
             }
             /* The explicit conversion to pointer-to-const-array: gcc -pedantic (before C23) refuses the implicit one. */
             vib_core_push(&vib_cores[u], (const int16_t(*)[3])buf, n);
+            /* A pass that did not fill the buffer emptied the FIFO: stop, so a normal step costs one pass. */
+            more = (n >= VIB_IO_FIFO_DEPTH);
         } else {
             more = false;
             if (s != VIB_IO_EMPTY) {

@@ -68,3 +68,11 @@ The pulses per revolution of the CL250 (`SPARK_PULSES_PER_REV`, build parameter)
 ## Record
 
 Sensor boards, supply voltage, the self-test deltas, the maximum step time, the stack mark and any overrun go into the pull request that turns the option on.
+
+## Checks from the safety review (rt-core#119)
+
+1. **SPI1 mode 3, first transfer:** scope CS and SCK on the first transfer after start-up. SCK must already sit high before CS falls (`MasterKeepIOState` is enabled in `spi_setup()`); an SCK edge while CS is low before the first clock means a possible bit slip.
+2. **Interference:** compare the maxima of `RT_PROBE_EKF` and `RT_PROBE_COMMS` with `RTCORE_VIB` ON and OFF, and the cycle jitter of 0x020 and 0x081 on the platform bus.
+3. **Faults:** unplug one sensor and hold MISO stuck during a run: the sensor goes to FAULT, then recovers within about 1 s after reconnection.
+4. **D-155:** after an unplanned reset (for example a forced watchdog reset), confirm that vibTask is not created.
+5. **Shared bus (later):** with a second ADXL345 and the MAX31856 on SPI1, check the ADXL345 datasheet note on shared buses (a part with CS high is in I2C mode) before the EGT is wired; fix SPI1 in the `.ioc` (8-bit, mode 3, keep IO state) instead of the run-time patch.

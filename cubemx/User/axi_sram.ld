@@ -11,6 +11,9 @@
  * The stack of the derived task (RTCORE_AXI_STACK, User/axi_sram.h) comes first, at the first byte
  * of AXI SRAM: stacks grow down and 0x20020000 to 0x23FFFFFF is reserved (RM0433 memory map), so an
  * overflow leaves the RAM and faults instead of overwriting the control blocks of the safety tasks.
+ * This holds for the derived stack only: the vibration task stack (.axi_stack_vib, RTCORE_VIB) sits
+ * behind it, so its overflow grows into another QM stack with no guard (QM to QM; FreeRTOS stack
+ * check method 2 catches it only at a context switch).
  *
  * NOLOAD and outside .bss: axi_sram_init() (User/axi_sram.c) zeroes the section once at boot, in
  * 64-bit stores (the ECC word of AXI SRAM, AN5342).

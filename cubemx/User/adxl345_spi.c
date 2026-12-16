@@ -132,6 +132,9 @@ static bool spi_setup(void)
         hspi1.Init.DataSize = SPI_DATASIZE_8BIT;
         hspi1.Init.CLKPolarity = SPI_POLARITY_HIGH;
         hspi1.Init.CLKPhase = SPI_PHASE_2EDGE;
+        /* Keep SCK driven at its idle-high level while SPE is off between transfers: otherwise the pin
+         * floats, rises only after CS is low, and the ADXL345 may count that as a clock edge (bit slip). */
+        hspi1.Init.MasterKeepIOState = SPI_MASTER_KEEP_IO_STATE_ENABLE;
         spi_ready = (HAL_SPI_Init(&hspi1) == HAL_OK);
     }
     return spi_ready;
