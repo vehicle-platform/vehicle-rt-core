@@ -229,6 +229,17 @@ Off by default: `-DRTCORE_LOG_CARD=ON` adds `logTask`, FatFs (`third_party/fatfs
 - **A fault in FatFs** resets the node once (then D-155 leaves the log out). The host test feeds the card port 1500 damaged file systems under the sanitizers.
 - **Sizes with the option:** DTCM 25.2 KB (26 % of its budget), AXI SRAM 117.5 KB (30 %), flash 118 KB Release / 214 KB Debug. Without it the image is as before (AXI SRAM +32 B: the `services/log` state moved there).
 
+## T88 slice 2: the vibration and spark task (D-156, `RTCORE_VIB`)
+
+Off by default: `-DRTCORE_VIB=ON` adds `vibTask`, `services/vib_io`, the ADXL345 SPI1 port (`User/adxl345_spi.c`) and the spark capture stub (`User/spark_capture_tim.c`). **Never run on the board;** CI only builds it (Debug and Release, alone and with `RTCORE_LOG_CARD`). Bench procedure: `tests/bench/vibration_spark.md`.
+
+- **`vibTask`:** `osPriorityBelowNormal1`, 10 ms, 1024 words, QM, not supervised. Above `derivedTask` (the FIFO deadline is 20 ms), below the supervisor (so it can never starve the watchdog refresh); `priorities_in_order()` checks both. Created only after a planned boot, in the same `reset_loop_qm_allowed()` branch as the derived and log tasks (D-155); `vib_task_init()` does not run either then. It reads two SPI sensors and one capture ring and writes only its own snapshot (`vib_task_snapshot_read()`): no CAN frame, no watchdog counter, no safety-path state. The frames 0x400-0x404 are a later slice (the defs tag is not released).
+- **Why 10 ms, not 100 ms:** the ADXL345 FIFO holds 32 entries = 20 ms at 1600 Hz and the data-ready pins PF9/PF10 (PROVISIONAL) are not in the `.ioc`, so the task polls `FIFO_STATUS` every 10 ms; the 100 ms of D-156 is the feature and publish period. An overrun (FIFO full) restarts that sensor's 0.32 s window and counts.
+- **SPI1:** the `.ioc` sets 4-bit frames, mode 0 (for the MAX31856). `adxl345_spi.c` reconfigures the handle once at the first sensor start: 8-bit, mode 3, which the ADXL345 needs and the MAX31856 also accepts. Polled, 2.5 Mbit/s, about 0.7 ms per 16-entry drain, every wait has a 2 ms timeout. The vibration task is the only SPI1 user in this image; a second one (the EGT sensor) needs a lock first.
+- **Spark capture is a stub.** TIM4 CH1 is configured as an input capture in the `.ioc`, but with prescaler 0 (a 16-bit counter that wraps in under a millisecond) and without the TIM4 interrupt. Replacing the stub needs a CubeMX step (prescaler for a 1 MHz tick, the TIM4 global interrupt, the CH1 input filter), listed in the file header; the ring (`hal/spark_ring`) it will fill is host-tested. Until then `SPARK_STATE` stays UNAVAILABLE and the engine orders read NO_RPM.
+- **Memory:** the task stack (4 KiB) sits above the log task's in AXI SRAM (`.axi_stack_vib`, link-asserted), its state (two 9.2 KB feature cores, the 2.3 KB spark core, the snapshot) in `.bss` of `features/vibration/vib_task.c`, also placed in AXI SRAM by file name; `tools/check_vib_layout.py` checks the linked image. WCET budget: `WCET_BUDGET_VIB_US` 5000 of 10000 us, PROVISIONAL, to be measured with the DWT probe (`RT_PROBE_VIB`).
+- **Sizes with the option** (Release, against the same build without it): flash +10.1 KiB, AXI SRAM +25.1 KiB, DTCM +0.15 KiB (task control block).
+
 ## Watchdog follow-ups (T13b slice 2 review)
 
 - ~~The refresh is effectively unconditional until T13c.~~ Done in T13c slice 1 (above): the refresh is conditional on both supervised tasks.

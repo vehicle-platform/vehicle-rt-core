@@ -27,4 +27,12 @@
 #define WCET_BUDGET_DERIVED_US 10000u
 #define WCET_PERIOD_DERIVED_US 10000u
 
+/* Vibration/spark task step (T88, D-156, RTCORE_VIB), every 10 ms: the drain of two FIFOs over SPI1 (about
+ * 0.7 ms of polled transfers) plus, once per 100 ms, up to six 512-point float FFTs (two sensors x three
+ * axes) and the feature extraction. PROVISIONAL, to be measured with the DWT probe on the board: the
+ * budget is 5 ms of the 10 ms period (50 % of the CPU, QM, preempted by everything above it, so the probe
+ * reads response time, as for the derived task). A counted overrun is a step above 5 ms. */
+#define WCET_BUDGET_VIB_US 5000u
+#define WCET_PERIOD_VIB_US 10000u
+
 #endif /* SERVICES_WCET_BUDGETS_H */

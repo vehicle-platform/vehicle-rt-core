@@ -26,6 +26,12 @@
  * stack and ring in AXI SRAM. It shares data only with the derived and comms tasks, through the
  * lock-free ring and flag of services/log.
  *
+ * The vibration task (T88, D-156, only with RTCORE_VIB) is QM too: 10 ms, above the derived task and below
+ * the supervisor, so it can neither starve the watchdog refresh nor delay the safety tasks. Not
+ * supervised, left out after an unplanned reset (D-155: then vib_task_init() does not run either), stack
+ * and data (features/vibration/vib_task.c) in AXI SRAM. It reads two SPI sensors and one capture ring
+ * and writes only its own snapshot; no CAN frame, no watchdog counter, no safety-path state.
+ *
  * Each step is bracketed by the DWT probe of its task (rt_stats, budgets in
  * services/wcet_budgets.h). The periods use osDelayUntil on the kernel tick; a task that overran
  * its period resynchronises to the current tick instead of running a burst of catch-up passes.
@@ -48,6 +54,9 @@
 #include "sd_block_sdmmc.h"
 #include "services/log.h"
 #endif
+#if defined(RTCORE_VIB)
+#include "features/vibration/vib_task.h"
+#endif
 #include "watchdog.h"
 
 /* PROVISIONAL stack sizes, deliberately generous for the -O0 Debug image: the first H743 run reads the
@@ -66,6 +75,12 @@
 #define LOG_TASK_STACK_WORDS 1024u
 #define LOG_PERIOD_TICKS 20u
 #define LOG_RING_SLOTS 16u /* 64 KiB: a few seconds of a stalled card (src/hal/README.md) */
+#endif
+#if defined(RTCORE_VIB)
+/* PROVISIONAL: the first run reads the high-water mark. 1024 words = the 0x1000 that axi_sram.ld asserts. */
+#define VIB_TASK_STACK_WORDS 1024u
+#define VIB_PERIOD_TICKS VIB_TASK_PERIOD_MS /* the ADXL345 FIFO holds 20 ms of samples: drain every 10 ms */
+#define VIB_SELF_TEST true                   /* sensor self-test at every sensor start (about 100 ms) */
 #endif
 
 _Static_assert(WATCHDOG_EXPECTED_TASKS == RT_TASKS_SUPERVISED, "supervised task count mismatch");
@@ -87,6 +102,11 @@ static osThreadId_t log_handle;
 RTCORE_AXI_LOG_STACK static uint32_t log_stack[LOG_TASK_STACK_WORDS];
 RTCORE_AXI_DATA static log_slot_t log_ring[LOG_RING_SLOTS];
 static StaticTask_t log_tcb;
+#endif
+#if defined(RTCORE_VIB)
+static osThreadId_t vib_handle;
+RTCORE_AXI_VIB_STACK static uint32_t vib_stack[VIB_TASK_STACK_WORDS];
+static StaticTask_t vib_tcb;
 #endif
 
 static void sleep_until_next(uint32_t *next_tick, uint32_t period)
@@ -133,6 +153,20 @@ static void derived_task(void *argument)
     }
 }
 
+#if defined(RTCORE_VIB)
+static void vib_task(void *argument)
+{
+    (void)argument;
+    uint32_t next = osKernelGetTickCount();
+    for (;;) {
+        rt_stats_begin(RT_PROBE_VIB);
+        vib_task_step(osKernelGetTickCount());
+        (void)rt_stats_end(RT_PROBE_VIB);
+        sleep_until_next(&next, VIB_PERIOD_TICKS);
+    }
+}
+#endif
+
 #if defined(RTCORE_LOG_CARD)
 static void log_task(void *argument)
 {
@@ -174,6 +208,14 @@ static bool priorities_in_order(void)
 #if defined(RTCORE_LOG_CARD)
     if (log_handle != NULL) {
         ok = ok && (osThreadGetPriority(derived_handle) > osThreadGetPriority(log_handle));
+    }
+#endif
+#if defined(RTCORE_VIB)
+    /* QM: above the derived task (its FIFO deadline is 20 ms), below the supervisor (an unsupervised
+     * task above it could starve the watchdog refresh). */
+    if (vib_handle != NULL) {
+        ok = ok && (supervisor > osThreadGetPriority(vib_handle)) &&
+             (osThreadGetPriority(vib_handle) > osThreadGetPriority(derived_handle));
     }
 #endif
     return ok;
@@ -218,6 +260,13 @@ bool rt_tasks_create(void)
         ok = ok && log_init(log_ring, LOG_RING_SLOTS, VEHICLE_RTCORE_VERSION);
         ok = ok && create_task(&log_handle, log_task, "logTask", &log_tcb, log_stack, (uint32_t)sizeof(log_stack),
                                osPriorityLow);
+#endif
+#if defined(RTCORE_VIB)
+        /* D-155: only after a planned boot, like the derived task: a recurring fault in this QM code
+         * costs one reset, not a loop. */
+        vib_task_init(VIB_SELF_TEST);
+        ok = ok && create_task(&vib_handle, vib_task, "vibTask", &vib_tcb, vib_stack, (uint32_t)sizeof(vib_stack),
+                               osPriorityBelowNormal1);
 #endif
     }
     return ok && priorities_in_order();

@@ -24,6 +24,7 @@ typedef enum {
     RT_PROBE_EKF = 0, /* budget WCET_BUDGET_EKF_US (services/wcet_budgets.h) */
     RT_PROBE_COMMS,   /* budget WCET_BUDGET_COMMS_US */
     RT_PROBE_DERIVED, /* first dispatch to end, preemption included; limit WCET_BUDGET_DERIVED_US */
+    RT_PROBE_VIB,     /* vibration task step (RTCORE_VIB only, else 0 steps); limit WCET_BUDGET_VIB_US */
     RT_PROBE_COUNT
 } rt_probe_id_t;
 

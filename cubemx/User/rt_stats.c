@@ -36,6 +36,7 @@ void rt_stats_init(void)
     budget[RT_PROBE_EKF] = wcet_us_to_cycles(WCET_BUDGET_EKF_US, SystemCoreClock);
     budget[RT_PROBE_COMMS] = wcet_us_to_cycles(WCET_BUDGET_COMMS_US, SystemCoreClock);
     budget[RT_PROBE_DERIVED] = wcet_us_to_cycles(WCET_BUDGET_DERIVED_US, SystemCoreClock);
+    budget[RT_PROBE_VIB] = wcet_us_to_cycles(WCET_BUDGET_VIB_US, SystemCoreClock);
 }
 
 uint32_t rt_stats_cycles(void)
