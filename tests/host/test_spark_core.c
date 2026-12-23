@@ -231,6 +231,40 @@ void test_missed_counts_accumulate_to_300(void)
     TEST_ASSERT_TRUE(out.missed_last_second <= 255u);
 }
 
+void test_lost_stamps_are_not_missed_pulses(void)
+{
+    uint32_t t = feed(0u, P3000, 30u);
+    spark_core_gap(&sc);
+    t = feed(t + (4u * P3000), P3000, 1u); /* 3 stamps lost by the capture */
+    spark_core_step(&sc, t, &out);
+    TEST_ASSERT_EQUAL(SPARK_STATE_VALID, out.state);
+    TEST_ASSERT_FLOAT_WITHIN(15.0f, 3000.0f, out.rpm);
+    TEST_ASSERT_EQUAL_UINT16(0u, out.missed_total);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, out.interval_cv_pct);
+    spark_core_on_pulse(&sc, t + (2u * P3000)); /* the next interval is judged again */
+    spark_core_step(&sc, t + (2u * P3000), &out);
+    TEST_ASSERT_EQUAL_UINT16(1u, out.missed_total);
+}
+
+void test_a_miss_does_not_come_back_when_the_counter_wraps(void)
+{
+    uint32_t t = feed(0u, P3000, 30u);
+    t = feed(t + (2u * P3000), P3000, 1u);
+    const uint32_t miss = t;
+    spark_core_step(&sc, t, &out);
+    TEST_ASSERT_EQUAL_UINT8(1u, out.missed_last_second);
+    uint32_t steps = 0u;
+    do { /* one lap of the 32-bit counter, 71.6 min, a step every 10 pulses */
+        t = feed(t + P3000, P3000, 10u);
+        spark_core_step(&sc, t, &out);
+        steps++;
+    } while (steps < ((UINT32_MAX / (10u * P3000)) + 1u));
+    TEST_ASSERT_TRUE((t - miss) < HZ); /* the counter is back at the miss */
+    TEST_ASSERT_EQUAL(SPARK_STATE_VALID, out.state);
+    TEST_ASSERT_EQUAL_UINT8(0u, out.missed_last_second);
+    TEST_ASSERT_EQUAL_UINT16(1u, out.missed_total);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -252,5 +286,7 @@ int main(void)
     RUN_TEST(test_cv_uses_only_the_last_second);
     RUN_TEST(test_long_gaps_are_restarts_not_misses);
     RUN_TEST(test_missed_counts_accumulate_to_300);
+    RUN_TEST(test_lost_stamps_are_not_missed_pulses);
+    RUN_TEST(test_a_miss_does_not_come_back_when_the_counter_wraps);
     return UNITY_END();
 }

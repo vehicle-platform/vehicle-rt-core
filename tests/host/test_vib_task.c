@@ -216,6 +216,24 @@ static void test_spark_pulses_give_rpm_and_the_engine_orders(void)
     TEST_ASSERT_EQUAL(VIB_ORDERS_NO_RPM, snap.swingarm.orders_state); /* no orders on the swingarm */
 }
 
+static void test_a_full_capture_ring_is_not_a_misfire(void)
+{
+    pulse_period_us = 10000u;
+    next_pulse_us = now * 1000u;
+    run_ms(1000u);
+    for (uint32_t i = 0u; i < 68u; i++) { /* the task gets no CPU for 0.68 s: the 64-slot ring loses a few */
+        now += 10u;
+        spark_host_set_now(now * 1000u);
+        (void)spark_host_pulse(next_pulse_us);
+        next_pulse_us += pulse_period_us;
+    }
+    run_ms(1000u);
+    TEST_ASSERT_TRUE(vib_task_snapshot_read(&snap));
+    TEST_ASSERT_TRUE(snap.spark_lost > 0u);
+    TEST_ASSERT_EQUAL(SPARK_STATE_VALID, snap.spark.state);
+    TEST_ASSERT_EQUAL_UINT16(0u, snap.spark.missed_total);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -230,5 +248,6 @@ int main(void)
     RUN_TEST(test_a_fifo_overrun_restarts_that_sensors_window);
     RUN_TEST(test_a_spark_capture_that_is_not_configured_stays_unavailable);
     RUN_TEST(test_spark_pulses_give_rpm_and_the_engine_orders);
+    RUN_TEST(test_a_full_capture_ring_is_not_a_misfire);
     return UNITY_END();
 }

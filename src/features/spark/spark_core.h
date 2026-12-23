@@ -28,6 +28,8 @@
  *    SPARK_MAX_MISS_RATIO x the median, is a speed change or a restart after noise: the history
  *    restarts from it, so the median follows the new speed (rpm reads STOPPED until
  *    SPARK_MIN_INTERVALS intervals are known again).
+ *  - Lost stamps (spark_core_gap()): the interval across them is not judged or stored; the
+ *    engine fired, only the capture missed it.
  *  - CV = standard deviation / mean of the stored intervals younger than one second, in
  *    percent (at most SPARK_HIST_N of them).
  *  - States: UNAVAILABLE until configured; STOPPED when no pulse came for the stop timeout
@@ -85,6 +87,7 @@ typedef struct {
     bool configured;
     bool have_last;
     bool stopped;
+    bool gap;          /* stamps were lost before the next pulse */
     bool last_dropout; /* the previous interval was counted as a dropout */
 } spark_core_t;
 
@@ -93,6 +96,9 @@ void spark_core_init(spark_core_t *s, uint32_t tick_hz, uint32_t pulses_per_rev)
 
 /* One captured pulse at timer stamp ts_ticks. */
 void spark_core_on_pulse(spark_core_t *s, uint32_t ts_ticks);
+
+/* The capture lost stamps after the last pulse given to spark_core_on_pulse(). */
+void spark_core_gap(spark_core_t *s);
 
 /* Frame step at timer clock now_ticks. */
 void spark_core_step(spark_core_t *s, uint32_t now_ticks, spark_out_t *out);

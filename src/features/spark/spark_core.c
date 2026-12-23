@@ -142,7 +142,7 @@ void spark_core_on_pulse(spark_core_t *s, uint32_t ts_ticks)
     if (!s->configured) {
         return;
     }
-    if (s->have_last) {
+    if (s->have_last && !s->gap) {
         const uint32_t interval = ts_ticks - s->last_ts; /* wrap-safe */
         if (interval > stop_timeout_ticks(s)) {
             clear_history(s); /* restart after a stop: the old speed says nothing */
@@ -152,18 +152,37 @@ void spark_core_on_pulse(spark_core_t *s, uint32_t ts_ticks)
     }
     s->last_ts = ts_ticks;
     s->have_last = true;
+    s->gap = false;
     s->stopped = false;
 }
 
-static uint8_t missed_in_last_second(const spark_core_t *s, uint32_t now)
+void spark_core_gap(spark_core_t *s)
+{
+    s->gap = true;
+    s->last_dropout = false;
+}
+
+/* Forgets misses older than one second. Without it an old one would look new again when the
+ * tick counter comes round to its stamp (71.6 min at 1 MHz). */
+static void drop_old_misses(spark_core_t *s, uint32_t now)
+{
+    bool old = true;
+    while ((s->miss_count > 0u) && old) {
+        const uint32_t oldest = (((uint32_t)s->miss_head) + SPARK_MISS_EVENTS - s->miss_count) % SPARK_MISS_EVENTS;
+        const uint32_t diff = now - s->miss_ts[oldest];
+        old = ((int32_t)diff) > (int32_t)s->tick_hz;
+        if (old) {
+            s->miss_count--;
+        }
+    }
+}
+
+/* Sum of the kept misses; drop_old_misses() left only those of the last second. */
+static uint8_t missed_in_last_second(const spark_core_t *s)
 {
     uint32_t sum = 0u;
-    for (uint32_t i = 0u; i < s->miss_count; i++) {
-        const uint32_t diff = now - s->miss_ts[i];
-        const int32_t age = (int32_t)diff;
-        if ((age <= (int32_t)s->tick_hz) && (age >= -(int32_t)s->tick_hz)) {
-            sum += s->miss_n[i];
-        }
+    for (uint32_t i = 1u; i <= s->miss_count; i++) {
+        sum += s->miss_n[(((uint32_t)s->miss_head) + SPARK_MISS_EVENTS - i) % SPARK_MISS_EVENTS];
     }
     return (uint8_t)((sum > 255u) ? 255u : sum);
 }
@@ -208,6 +227,7 @@ void spark_core_step(spark_core_t *s, uint32_t now_ticks, spark_out_t *out)
         return;
     }
     out->missed_total = s->missed_total;
+    drop_old_misses(s, now_ticks);
     const uint32_t since_pulse = now_ticks - s->last_ts;
     if (s->have_last && (((int32_t)since_pulse) > (int32_t)stop_timeout_ticks(s))) {
         s->stopped = true;
@@ -217,7 +237,7 @@ void spark_core_step(spark_core_t *s, uint32_t now_ticks, spark_out_t *out)
     const uint32_t med = median_of_sorted(sorted, n);
     out->state = SPARK_STATE_STOPPED;
     if (!s->stopped && s->have_last && (n >= SPARK_MIN_INTERVALS) && (med > 0u)) {
-        out->missed_last_second = missed_in_last_second(s, now_ticks);
+        out->missed_last_second = missed_in_last_second(s);
         if (med < min_interval_ticks(s)) {
             out->state = SPARK_STATE_FAULT;
         } else {
