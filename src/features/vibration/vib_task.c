@@ -102,15 +102,21 @@ static void drain_sensor(uint32_t u, uint32_t now_ms)
 static void drain_spark(void)
 {
     uint32_t stamps[SPARK_BATCH];
+    uint32_t lost_total = 0u;
     bool more = true;
     for (uint32_t pass = 0u; (pass < SPARK_PASSES) && more; pass++) {
         uint32_t lost = 0u;
         const uint32_t n = vib_io_spark_read(stamps, SPARK_BATCH, &lost);
-        vib_counters.spark_lost += lost;
+        lost_total += lost;
         for (uint32_t i = 0u; i < n; i++) {
             spark_core_on_pulse(&vib_spark, stamps[i]);
         }
         more = (n == SPARK_BATCH);
+    }
+    if (lost_total > 0u) {
+        /* The ring drops the newest stamps, so the hole is behind the full ring just drained. */
+        vib_counters.spark_lost += lost_total;
+        spark_core_gap(&vib_spark);
     }
 }
 
